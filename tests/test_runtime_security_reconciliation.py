@@ -186,7 +186,8 @@ def test_concurrent_distinct_challenge_results_pay_mode_bonus_once(monkeypatch):
     users = BarrierUserCollection(_base_user())
     monkeypatch.setattr(database, "collection", users)
     monkeypatch.setattr(database, "db", None, raising=False)
-    monkeypatch.setattr(database, "weekly_lb_collection", None)
+    # This test owns aggregate CAS; weekly projection has its own recovery suite.
+    monkeypatch.setattr(result_store, "_sync_weekly_challenge_result", lambda **_: None)
 
     def apply(result_id):
         return result_store.apply_challenge_result_once(

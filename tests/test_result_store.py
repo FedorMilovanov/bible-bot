@@ -4,6 +4,8 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
 import database
 from web_api import quiz as quiz_module
 from web_api import result_store
@@ -189,6 +191,8 @@ def test_regular_result_receipt_prevents_duplicate_aggregate(monkeypatch):
 def test_challenge_receipt_prevents_duplicate_bonus_and_achievement(monkeypatch):
     users = FakeUserCollection(base_user())
     monkeypatch.setattr(database, "collection", users)
+    projections = []
+    monkeypatch.setattr(result_store, "_sync_weekly_challenge_result", lambda **kw: projections.append(kw))
 
     first = result_store.apply_challenge_result_once(
         user_id=123,
@@ -218,6 +222,9 @@ def test_challenge_receipt_prevents_duplicate_bonus_and_achievement(monkeypatch)
     assert users.doc["total_tests"] == 1
     assert users.doc["random20_attempts"] == 1
     assert users.doc["total_points"] == 120
+    assert (first["score"], first["total"], first["time_seconds"]) == (20, 20, 90.0)
+    assert len(projections) == 2
+    assert all(item["time_seconds"] == 90.0 for item in projections)
     assert "perfect_20" in users.doc["achievements"]
 
 
@@ -446,3 +453,42 @@ def test_score_error_remains_recoverable_until_result_is_finished(monkeypatch):
         "points": 12, "daily_bonus": 5, "new_achievements": [],
     }
     assert sessions.doc["status"] == "finished"
+
+def test_new_challenge_receipt_survives_weekly_store_outage(monkeypatch):
+    users = FakeUserCollection(base_user())
+    monkeypatch.setattr(database, "collection", users)
+    monkeypatch.setattr(database, "db", None, raising=False)
+    monkeypatch.setattr(database, "weekly_lb_collection", None)
+    kwargs = {
+        "user_id": 123, "result_id": "session-weekly-outage",
+        "username": "tester", "first_name": "Test",
+        "mode": "random20", "score": 20, "total": 20, "time_seconds": 90,
+    }
+    with pytest.raises(RuntimeError, match="weekly leaderboard collection"):
+        result_store.apply_challenge_result_once(**kwargs)
+    assert users.doc["total_tests"] == 1
+    assert users.doc["total_points"] == 120
+    receipt = copy.deepcopy(
+        users.doc["miniapp_result_receipts"]["session-weekly-outage"]
+    )
+    assert (receipt["score"], receipt["total"], receipt["time_seconds"]) == (20, 20, 90)
+
+    class RecoveredWeekly:
+        def __init__(self):
+            self.doc = None
+
+        def find_one(self, query):
+            return copy.deepcopy(self.doc)
+
+        def insert_one(self, doc):
+            self.doc = copy.deepcopy(doc)
+            return SimpleNamespace(acknowledged=True)
+
+    weekly = RecoveredWeekly()
+    monkeypatch.setattr(database, "weekly_lb_collection", weekly)
+    assert result_store.apply_challenge_result_once(
+        **{**kwargs, "time_seconds": 1}
+    ) == receipt
+    assert users.doc["total_tests"] == 1
+    assert users.doc["total_points"] == 120
+    assert weekly.doc["best_time"] == 90
