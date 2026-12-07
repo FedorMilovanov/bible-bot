@@ -112,34 +112,20 @@ function invalidateQuizFlow() {
 function startTimer(remainingSeconds = null) {
   stopTimer();
   if (!state.timeLimit || state.answerPending) return;
-  const initial = Number.isFinite(Number(remainingSeconds)) ? Number(remainingSeconds) : state.timeLimit;
-  state.timeLeft = Math.max(0, Math.ceil(initial));
-  updateTimer();
-  if (state.timeLeft <= 0) {
-    submitAnswer(-1);
-    return;
+  if (typeof remainingSeconds !== 'number' || !Number.isFinite(remainingSeconds) || remainingSeconds < 0) {
+    throw new Error('Сервер не подтвердил время вопроса.');
   }
-  state.timer = window.setInterval(() => {
-    state.timeLeft -= 1;
+  const deadline = window.performance.now() + remainingSeconds * 1000;
+  const tick = () => {
+    state.timeLeft = Math.max(0, Math.ceil((deadline - window.performance.now()) / 1000));
     updateTimer();
-    if (state.timeLeft <= 0) {
+    if (state.timeLeft === 0) {
       stopTimer();
-      submitAnswer(-1);
+      void submitAnswer(-1);
     }
-  }, 1000);
-}
-
-function resumeTimer() {
-  stopTimer();
-  if (!state.timeLimit || state.timeLeft <= 0 || state.answerPending) return;
-  state.timer = window.setInterval(() => {
-    state.timeLeft -= 1;
-    updateTimer();
-    if (state.timeLeft <= 0) {
-      stopTimer();
-      submitAnswer(-1);
-    }
-  }, 1000);
+  };
+  tick();
+  if (state.timeLeft > 0) state.timer = window.setInterval(tick, 250);
 }
 
 function updateTimer() {
@@ -613,11 +599,12 @@ function renderFeedback(question, chosen, result) {
   }
 }
 
-async function submitAnswer(chosen) {
+async function submitAnswer(chosen, retryButton = null) {
   if (state.answerPending || !state.sessionId || !state.question || !quizScreenActive()) return;
   const flowEpoch = quizFlow.current();
   const sessionId = state.sessionId;
   state.answerPending = true;
+  if (retryButton) retryButton.disabled = true;
   stopTimer();
   const question = state.question;
   const questionIndex = state.idx;
@@ -650,6 +637,7 @@ async function submitAnswer(chosen) {
     state.dailyBonus = result.daily_bonus || 0;
     state.newAchievements = result.new_achievements || [];
 
+    retryButton?.remove();
     renderFeedback(question, committedChoice, result);
     haptic(result.ok ? 'success' : 'error');
     state.answerPending = false;
@@ -662,9 +650,19 @@ async function submitAnswer(chosen) {
   } catch (error) {
     if (!isCurrentQuizFlow(flowEpoch, sessionId)) return;
     state.answerPending = false;
-    buttons.forEach((button) => { button.disabled = false; });
+    // A failed HTTP response does not prove that the write failed. Retry the
+    // same intent, never reopen the options or synthesize another timeout.
+    if (retryButton) {
+      retryButton.disabled = false;
+    } else {
+      const retry = document.createElement('button');
+      retry.className = 'btn btn-primary';
+      retry.type = 'button';
+      retry.textContent = '↻ Повторить сохранение ответа';
+      retry.addEventListener('click', () => submitAnswer(chosen, retry));
+      $('#quizOptions').appendChild(retry);
+    }
     toast(`Не удалось сохранить ответ: ${error.message}`, 3600);
-    resumeTimer();
   }
 }
 
@@ -676,6 +674,7 @@ async function exitQuiz() {
   }
   if (!window.confirm('Выйти из теста? Незавершённый результат не попадёт в рейтинг.')) return;
 
+  quizFlow.cancelTransition();
   const flowEpoch = quizFlow.current();
   const sessionId = state.sessionId;
   const buttons = [...document.querySelectorAll('.opt')];

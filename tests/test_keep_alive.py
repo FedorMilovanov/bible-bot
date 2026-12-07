@@ -247,6 +247,132 @@ def test_server_authoritative_quiz_and_idempotent_replay(client, monkeypatch):
     assert "correct" not in current_body["question"]
 
 
+@pytest.mark.parametrize("recovery", ["active", "start", "current"])
+def test_timed_recovery_between_questions_presents_once(client, monkeypatch, recovery):
+    http, token = client
+    sessions = FakeCollection()
+    monkeypatch.setattr(quiz_module, "miniapp_sessions", lambda: sessions)
+    auth = {"X-Telegram-Init-Data": signed_init_data(token)}
+    spec = {"pool_key": "easy_p1", "mode": "timed", "count": 10}
+    started = http.post("/api/quiz/start", headers=auth, json=spec).get_json()
+    session_id = started["session_id"]
+    first = sessions.docs[session_id]["questions"][0]
+    response = http.post(
+        "/api/quiz/answer",
+        headers=auth,
+        json={"session_id": session_id, "question_id": first["id"], "chosen": first["correct"]},
+    )
+    assert response.status_code == 200
+    assert sessions.docs[session_id]["question_sent_at"] is None
+
+    if recovery == "active":
+        recovered = http.get("/api/quiz/active", headers=auth)
+    elif recovery == "start":
+        recovered = http.post("/api/quiz/start", headers=auth, json=spec)
+    else:
+        recovered = http.post("/api/quiz/current", headers=auth, json={"session_id": session_id})
+    assert recovered.status_code == 200
+    body = recovered.get_json()
+    assert body["index"] == 1
+    assert 0 < body["remaining_seconds"] <= 30
+    presented = sessions.docs[session_id]["question_sent_at"]
+    assert isinstance(presented, float)
+
+    repeated = http.post("/api/quiz/current", headers=auth, json={"session_id": session_id})
+    assert repeated.status_code == 200
+    assert sessions.docs[session_id]["question_sent_at"] == presented
+    assert repeated.get_json()["remaining_seconds"] <= body["remaining_seconds"]
+    second = sessions.docs[session_id]["questions"][1]
+    answer = http.post(
+        "/api/quiz/answer",
+        headers=auth,
+        json={"session_id": session_id, "question_id": second["id"], "chosen": second["correct"]},
+    )
+    assert answer.status_code == 200
+    assert answer.get_json()["ok"] is True
+    assert sessions.docs[session_id]["current_index"] == 2
+
+
+@pytest.mark.parametrize(
+    ("patch", "expected"),
+    [
+        ({"count": 20.9}, "invalid question count"),
+        ({"count": float("inf")}, "invalid question count"),
+        ({"count": True}, "invalid question count"),
+        ({"count": "20"}, "invalid question count"),
+        ({"challenge": "false"}, "invalid challenge flag"),
+        ({"challenge": 1}, "invalid challenge flag"),
+        ({"challenge": None}, "invalid challenge flag"),
+        ({"mode": None}, "invalid quiz mode"),
+        ({"pool_key": []}, "invalid course selection"),
+        ({"course_key": {}}, "invalid course selection"),
+    ],
+)
+def test_malformed_start_types_rejected_before_session_access(client, monkeypatch, patch, expected):
+    http, token = client
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError("invalid input reached session storage")
+
+    monkeypatch.setattr(quiz_module, "miniapp_sessions", forbidden)
+    # A distinct synthetic user for each case avoids consuming a shared rate bucket.
+    user_id = 910000 + sum(ord(c) for c in repr(patch))
+    auth = {"X-Telegram-Init-Data": signed_init_data(token, user_id=user_id)}
+    spec = {"pool_key": "random_all", "mode": "relaxed", "count": 20, "challenge": True}
+    response = http.post("/api/quiz/start", headers=auth, json={**spec, **patch})
+    assert response.status_code == 400
+    assert response.get_json()["error"] == expected
+
+
+@pytest.mark.parametrize("chosen", [True, False, 1.9, float("inf"), "1", None, {}, []])
+def test_malformed_answer_types_rejected_before_session_access(client, monkeypatch, chosen):
+    http, token = client
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError("invalid input reached session storage")
+
+    monkeypatch.setattr(quiz_module, "miniapp_sessions", forbidden)
+    auth = {"X-Telegram-Init-Data": signed_init_data(token, user_id=920001)}
+    response = http.post(
+        "/api/quiz/answer",
+        headers=auth,
+        json={"session_id": "s", "question_id": "q", "chosen": chosen},
+    )
+    assert response.status_code == 400
+    assert response.get_json()["error"] == "invalid answer"
+
+
+@pytest.mark.parametrize("path", ["current", "cancel", "answer"])
+def test_nonstring_session_id_rejected_before_session_access(client, monkeypatch, path):
+    http, token = client
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError("invalid input reached session storage")
+
+    monkeypatch.setattr(quiz_module, "miniapp_sessions", forbidden)
+    auth = {"X-Telegram-Init-Data": signed_init_data(token, user_id=920002)}
+    response = http.post(
+        f"/api/quiz/{path}",
+        headers=auth,
+        json={"session_id": 42, "question_id": "q", "chosen": 0},
+    )
+    assert response.status_code == 400
+    assert response.get_json()["error"] == "session_id is required"
+
+
+def test_missing_choice_is_not_an_implicit_timeout(client, monkeypatch):
+    http, token = client
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError("missing answer reached session storage")
+
+    monkeypatch.setattr(quiz_module, "miniapp_sessions", forbidden)
+    auth = {"X-Telegram-Init-Data": signed_init_data(token, user_id=920003)}
+    response = http.post("/api/quiz/answer", headers=auth, json={"session_id": "s", "question_id": "q"})
+    assert response.status_code == 400
+    assert response.get_json()["error"] == "invalid answer"
+
+
 def test_client_timeout_is_server_recorded_as_timeout(client, monkeypatch):
     http, token = client
     sessions = FakeCollection()
