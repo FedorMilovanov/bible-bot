@@ -184,7 +184,11 @@ def test_textual_unit_5_2_edges_are_independent():
 
 def test_chapter5_has_zero_random_battle_challenge_or_fallback_leakage():
     chapter5_ids = _ids(CHAPTER5_REVIEWED_QUESTIONS)
-    assert POOL_REGISTRY["chapter5"] == list(CHAPTER5_REVIEWED_QUESTIONS)
+    product = POOL_REGISTRY["chapter5"]
+    for original, card in zip(CHAPTER5_REVIEWED_QUESTIONS, product, strict=True):
+        assert card is not original
+        assert set(card) == set(original) | {"level"}
+        assert {k: v for k, v in card.items() if k != "level"} == original
     assert not chapter5_ids.intersection(_ids(POOL_REGISTRY["random_all"]))
     assert not chapter5_ids.intersection(_ids(COMPETITIVE_POOL))
     assert not chapter5_ids.intersection(_ids(BATTLE_POOL))

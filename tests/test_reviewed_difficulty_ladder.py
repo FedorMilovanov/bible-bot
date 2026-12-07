@@ -1,4 +1,4 @@
-"""Regression contract for the human-reviewed cognitive difficulty ladder."""
+"""Regression contract for the explicit editorial cognitive difficulty ladder."""
 from __future__ import annotations
 
 import importlib.util
@@ -36,15 +36,15 @@ def _cards(pool: str) -> list[dict]:
 
 
 def test_review_map_is_complete_for_every_exposed_difficulty_pool():
-    assert LEVEL_REVIEW_ID == "chapter2-cognitive-levels-2026-09-v4"
+    assert LEVEL_REVIEW_ID == "chapter3-5-cognitive-levels-2026-12-v5"
     ids = {
         card["id"]
         for pool in REVIEWED_LEVEL_POOLS
         for card in _cards(pool)
     }
     assert ids == set(REVIEWED_LEVEL_BY_ID)
-    assert len(ids) == 470
-    assert reviewed_level_counts() == {"base": 165, "core": 203, "advanced": 102}
+    assert len(ids) == 759
+    assert reviewed_level_counts() == {"base": 298, "core": 289, "advanced": 172}
 
 
 def test_production_cards_carry_reviewed_level_and_provenance():
@@ -210,6 +210,34 @@ def test_no_reviewed_advanced_card_is_a_recall_only_audit_finding():
     assert not (advanced_ids & recall_ids), sorted(advanced_ids & recall_ids)
 
 
-def test_unreviewed_chapter_courses_remain_honest_proxy_not_fake_levels():
-    for pool in ("chapter3", "chapter4", "chapter5"):
-        assert all("level" not in card for card in _cards(pool))
+def test_chapters_3_to_5_attach_only_level_at_the_product_boundary():
+    from questions.chapter3.reviewed import CHAPTER3_REVIEWED_QUESTIONS
+    from questions.chapter4.reviewed import CHAPTER4_REVIEWED_QUESTIONS
+    from questions.chapter5.reviewed import CHAPTER5_REVIEWED_QUESTIONS
+
+    for pool, source, counts in (
+        ("chapter3", CHAPTER3_REVIEWED_QUESTIONS, (82, 50, 33)),
+        ("chapter4", CHAPTER4_REVIEWED_QUESTIONS, (25, 12, 15)),
+        ("chapter5", CHAPTER5_REVIEWED_QUESTIONS, (26, 24, 22)),
+    ):
+        product = _cards(pool)
+        assert tuple(sum(card["level"] == level for card in product)
+                     for level in ("base", "core", "advanced")) == counts
+        for original, card in zip(source, product, strict=True):
+            assert "level" not in original
+            assert card is not original
+            assert card["options"] is not original["options"]
+            assert set(card) == set(original) | {"level"}
+            assert {k: v for k, v in card.items() if k != "level"} == original
+
+
+def test_chapters_3_to_5_levels_reflect_task_not_subject_label():
+    for pool, base, core, advanced in (
+        ("chapter3", "ch3_gr_001", "ch3_app_201", "ch3_disp_001"),
+        ("chapter4", "ch4_gr_001", "ch4_syn_001", "ch4_tc_002"),
+        ("chapter5", "ch5_w3q_141", "ch5_w3q_075", "ch5_w3q_127"),
+    ):
+        cards = {card["id"]: card for card in _cards(pool)}
+        assert cards[base]["level"] == "base"
+        assert cards[core]["level"] == "core"
+        assert cards[advanced]["level"] == "advanced"
