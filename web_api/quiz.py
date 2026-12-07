@@ -762,6 +762,7 @@ def _replay_answer_response(session: dict, requested_question_id: str, user: dic
         session = miniapp_sessions().find_one({"_id": session["_id"]}) or session
 
     return {
+        "chosen": int(answered["chosen"]),
         "ok": bool(answered.get("ok")),
         "timed_out": bool(answered.get("timed_out")),
         "correct_index": int(answered.get("correct", question["correct"])),
@@ -901,6 +902,7 @@ def answer_quiz(user: dict, payload: dict) -> tuple[dict | None, str | None, int
         result = finalized
 
     return {
+        "chosen": chosen,
         "ok": ok,
         "timed_out": timed_out,
         "correct_index": correct_index,

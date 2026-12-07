@@ -222,14 +222,17 @@ def test_server_authoritative_quiz_and_idempotent_replay(client, monkeypatch):
     assert result["ok"] is True
     assert result["score"] == 1
     assert result["correct_index"] == correct
+    assert result["chosen"] == correct
 
     replay = http.post(
         "/api/quiz/answer",
         headers=auth,
-        json={"session_id": session_id, "question_id": first["id"], "chosen": correct},
+        json={"session_id": session_id, "question_id": first["id"], "chosen": (correct + 1) % len(first["options"])},
     )
     assert replay.status_code == 200
     assert replay.get_json()["ok"] is True
+    assert replay.get_json()["chosen"] == correct
+    assert replay.get_json()["timed_out"] is False
     assert sessions.docs[session_id]["current_index"] == 1
 
     current = http.post(
