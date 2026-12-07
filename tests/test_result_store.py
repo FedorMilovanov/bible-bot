@@ -85,13 +85,23 @@ class FakeSessionCollection:
     def __init__(self, doc):
         self.doc = copy.deepcopy(doc) if doc is not None else None
 
+    def _matches(self, query):
+        if self.doc is None:
+            return False
+        return all(
+            self.doc.get(key) in value["$in"]
+            if isinstance(value, dict) and set(value) == {"$in"}
+            else self.doc.get(key) == value
+            for key, value in query.items()
+        )
+
     def find_one(self, query, *args, **kwargs):
-        if self.doc is not None and all(self.doc.get(key) == value for key, value in query.items()):
+        if self._matches(query):
             return copy.deepcopy(self.doc)
         return None
 
     def update_one(self, query, update, **kwargs):
-        if self.doc is None or not all(self.doc.get(key) == value for key, value in query.items()):
+        if not self._matches(query):
             return SimpleNamespace(modified_count=0)
         for field, value in update.get("$set", {}).items():
             self.doc[field] = copy.deepcopy(value)
@@ -329,3 +339,110 @@ def test_result_store_source_has_no_traceback_or_result_id_logging():
     for line in source.splitlines():
         if "logger." in line or "_log_result_store_failure(" in line:
             assert "result_id" not in line
+
+def _completed_attempt(status="finalizing"):
+    return {
+        "_id": "session-race",
+        "user_id": "123",
+        "status": status,
+        "leaderboard_recorded": True,
+        "question_count": 10,
+        "current_index": 10,
+        "correct_count": 7,
+        "started_at_dt": quiz_module._now() - timedelta(seconds=30),
+        "completed_at_dt": quiz_module._now(),
+        "completion_time_protocol": quiz_module.COMPLETION_TIME_PROTOCOL_DURABLE,
+        "is_challenge": False,
+        "stats_level_key": "easy_p1",
+        "score_multiplier": 1.0,
+        "max_streak": 3,
+    }
+
+
+def _finish_other_worker(sessions):
+    sessions.doc.update({
+        "status": "finished",
+        "finished_at_dt": quiz_module._now(),
+        "awarded_points": 12,
+        "daily_bonus": 5,
+        "new_achievements": [],
+    })
+    return copy.deepcopy(sessions.doc)
+
+
+def test_stale_finalizing_snapshot_cannot_reopen_finished_attempt(monkeypatch):
+    snapshot = _completed_attempt()
+    sessions = FakeSessionCollection(snapshot)
+    before = _finish_other_worker(sessions)
+    monkeypatch.setattr(quiz_module, "miniapp_sessions", lambda: sessions)
+
+    def forbidden(**kwargs):
+        raise AssertionError("finished result must not be applied again")
+
+    monkeypatch.setattr(quiz_module, "apply_regular_result_once", forbidden)
+    assert quiz_module._finalize_quiz(snapshot, {"id": 123}) == {
+        "points": 12, "daily_bonus": 5, "new_achievements": [],
+    }
+    assert sessions.doc == before
+
+
+def test_late_scoring_failure_cannot_downgrade_finished_attempt(monkeypatch):
+    snapshot = _completed_attempt()
+    sessions = FakeSessionCollection(snapshot)
+    monkeypatch.setattr(quiz_module, "miniapp_sessions", lambda: sessions)
+    finished = []
+
+    def interrupted(**kwargs):
+        finished.append(_finish_other_worker(sessions))
+        raise RuntimeError("late worker failure")
+
+    monkeypatch.setattr(quiz_module, "apply_regular_result_once", interrupted)
+    assert quiz_module._finalize_quiz(snapshot, {"id": 123}) == {
+        "points": 12, "daily_bonus": 5, "new_achievements": [],
+    }
+    assert sessions.doc == finished[0]
+
+
+def test_late_success_cannot_rewrite_finished_snapshot(monkeypatch):
+    snapshot = _completed_attempt()
+    sessions = FakeSessionCollection(snapshot)
+    monkeypatch.setattr(quiz_module, "miniapp_sessions", lambda: sessions)
+    finished = []
+
+    def late_success(**kwargs):
+        finished.append(_finish_other_worker(sessions))
+        return {"points": 99, "daily_bonus": 0, "new_achievements": []}
+
+    monkeypatch.setattr(quiz_module, "apply_regular_result_once", late_success)
+    assert quiz_module._finalize_quiz(snapshot, {"id": 123}) == {
+        "points": 12, "daily_bonus": 5, "new_achievements": [],
+    }
+    assert sessions.doc == finished[0]
+
+
+def test_deleted_claimed_session_does_not_apply_stale_result(monkeypatch):
+    snapshot = _completed_attempt()
+    sessions = FakeSessionCollection(None)
+    monkeypatch.setattr(quiz_module, "miniapp_sessions", lambda: sessions)
+    calls = []
+
+    def unexpected(**kwargs):
+        calls.append(kwargs)
+        return {"points": 12, "daily_bonus": 5, "new_achievements": []}
+
+    monkeypatch.setattr(quiz_module, "apply_regular_result_once", unexpected)
+    assert quiz_module._finalize_quiz(snapshot, {"id": 123}) is None
+    assert calls == []
+
+
+def test_score_error_remains_recoverable_until_result_is_finished(monkeypatch):
+    snapshot = _completed_attempt("score_error")
+    sessions = FakeSessionCollection(snapshot)
+    monkeypatch.setattr(quiz_module, "miniapp_sessions", lambda: sessions)
+    monkeypatch.setattr(quiz_module, "apply_regular_result_once", lambda **kwargs: {
+        "points": 12, "daily_bonus": 5, "new_achievements": [],
+    })
+    assert quiz_module._finalize_quiz(snapshot, {"id": 123}) == {
+        "points": 12, "daily_bonus": 5, "new_achievements": [],
+    }
+    assert sessions.doc["status"] == "finished"
