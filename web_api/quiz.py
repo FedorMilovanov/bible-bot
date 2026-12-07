@@ -639,14 +639,29 @@ def _claim_or_resume_finalization(session: dict, sessions) -> dict | None:
 
     if session.get("leaderboard_recorded") and session.get("status") in {"finalizing", "score_error"}:
         try:
+            # A stale caller may observe a recoverable snapshot after another
+            # worker has finished. Only a recoverable document can be resumed.
             sessions.update_one(
-                {"_id": session["_id"], "leaderboard_recorded": True},
+                {
+                    "_id": session["_id"],
+                    "leaderboard_recorded": True,
+                    "status": "score_error",
+                },
                 {"$set": {"status": "finalizing", "updated_at_dt": _now()}},
             )
+            latest = sessions.find_one({"_id": session["_id"]})
         except Exception as exc:
             _log_quiz_failure("failed to resume Mini App finalization", exc)
             return None
-        return sessions.find_one({"_id": session["_id"]}) or session
+        if latest and (
+            latest.get("status") == "finished"
+            or (
+                latest.get("leaderboard_recorded")
+                and latest.get("status") in {"finalizing", "score_error"}
+            )
+        ):
+            return latest
+        return None
 
     try:
         from pymongo import ReturnDocument
@@ -735,7 +750,11 @@ def _finalize_quiz(session: dict, user: dict) -> dict | None:
         _log_quiz_failure("failed to persist Mini App result", exc)
         try:
             sessions.update_one(
-                {"_id": result_id},
+                {
+                    "_id": result_id,
+                    "leaderboard_recorded": True,
+                    "status": "finalizing",
+                },
                 {
                     "$set": {
                         "status": "score_error",
@@ -744,6 +763,9 @@ def _finalize_quiz(session: dict, user: dict) -> dict | None:
                     }
                 },
             )
+            stored = sessions.find_one({"_id": result_id})
+            if stored and stored.get("status") == "finished":
+                return _stored_result(stored)
         except Exception as mark_exc:
             _log_quiz_failure("failed to mark Mini App score error", mark_exc)
         return None
@@ -756,7 +778,11 @@ def _finalize_quiz(session: dict, user: dict) -> dict | None:
     finished_at = _now()
     try:
         sessions.update_one(
-            {"_id": result_id, "leaderboard_recorded": True},
+            {
+                "_id": result_id,
+                "leaderboard_recorded": True,
+                "status": {"$in": ["finalizing", "score_error"]},
+            },
             {
                 "$set": {
                     "status": "finished",
