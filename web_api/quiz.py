@@ -301,7 +301,8 @@ def get_active_quiz(user: dict) -> tuple[dict | None, str | None, int]:
 
 def cancel_quiz(user: dict, payload: dict) -> tuple[dict | None, str | None, int]:
     """Owner-scoped, idempotent cancellation that never deletes completion evidence."""
-    session_id = str(payload.get("session_id", "")).strip()
+    raw_session_id = payload.get("session_id")
+    session_id = raw_session_id.strip() if isinstance(raw_session_id, str) else ""
     if not session_id:
         return None, "session_id is required", 400
 
@@ -394,13 +395,29 @@ def cancel_quiz(user: dict, payload: dict) -> tuple[dict | None, str | None, int
     return None, "quiz session changed while cancellation was in progress", 409
 
 
+def start_request_type_error(payload: dict) -> str | None:
+    """Reject ambiguous JSON values before resolving courses or accessing storage."""
+    if "mode" in payload and not isinstance(payload["mode"], str):
+        return "invalid quiz mode"
+    if "challenge" in payload and not isinstance(payload["challenge"], bool):
+        return "invalid challenge flag"
+    if "count" in payload and type(payload["count"]) is not int:
+        return "invalid question count"
+    if any(key in payload and not isinstance(payload[key], str) for key in ("course_key", "pool_key")):
+        return "invalid course selection"
+    return None
+
+
 def start_quiz(user: dict, payload: dict) -> tuple[dict | None, str | None, int]:
+    error = start_request_type_error(payload)
+    if error is not None:
+        return None, error, 400
     pool_key = str(payload.get("pool_key", "")).strip()
     mode = str(payload.get("mode", "relaxed")).strip()
     if mode not in MODE_CONFIG:
         return None, "invalid quiz mode", 400
 
-    is_challenge = bool(payload.get("challenge"))
+    is_challenge = payload.get("challenge", False)
     if is_challenge:
         if pool_key != "random_all":
             return None, "challenge requires random_all pool", 400
@@ -413,10 +430,7 @@ def start_quiz(user: dict, payload: dict) -> tuple[dict | None, str | None, int]
         expected_count = 10
 
     if "count" in payload:
-        try:
-            requested_count = int(payload["count"])
-        except (TypeError, ValueError):
-            return None, "invalid question count", 400
+        requested_count = payload["count"]
         if requested_count != expected_count:
             return None, f"question count must be {expected_count}", 400
     count = expected_count
@@ -552,7 +566,8 @@ def start_quiz(user: dict, payload: dict) -> tuple[dict | None, str | None, int]
 
 
 def get_current_question(user: dict, payload: dict) -> tuple[dict | None, str | None, int]:
-    session_id = str(payload.get("session_id", "")).strip()
+    raw_session_id = payload.get("session_id")
+    session_id = raw_session_id.strip() if isinstance(raw_session_id, str) else ""
     if not session_id:
         return None, "session_id is required", 400
 
@@ -804,11 +819,12 @@ def _replay_answer_response(session: dict, requested_question_id: str, user: dic
 
 
 def answer_quiz(user: dict, payload: dict) -> tuple[dict | None, str | None, int]:
-    session_id = str(payload.get("session_id", "")).strip()
-    requested_question_id = str(payload.get("question_id", "")).strip()
-    try:
-        chosen = int(payload.get("chosen", -1))
-    except (TypeError, ValueError):
+    raw_session_id = payload.get("session_id")
+    session_id = raw_session_id.strip() if isinstance(raw_session_id, str) else ""
+    raw_question_id = payload.get("question_id")
+    requested_question_id = raw_question_id.strip() if isinstance(raw_question_id, str) else ""
+    chosen = payload.get("chosen")
+    if type(chosen) is not int:
         return None, "invalid answer", 400
     if not session_id:
         return None, "session_id is required", 400
