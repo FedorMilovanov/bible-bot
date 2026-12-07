@@ -14,6 +14,7 @@ const quizFlow = new window.QuizFlowGuard();
 const courseCatalogModel = window.CourseCatalog;
 let courseCatalog = null;
 let catalogRequest = null;
+let profileViewEpoch = 0;
 
 const state = {
   courseKey: null,
@@ -68,6 +69,7 @@ function getUser() {
 }
 
 function showScreen(id) {
+  profileViewEpoch += 1;
   $$('.screen').forEach((element) => element.classList.remove('active'));
   $(`#screen-${id}`)?.classList.add('active');
   window.scrollTo(0, 0);
@@ -114,7 +116,7 @@ function startTimer(remainingSeconds = null) {
   state.timeLeft = Math.max(0, Math.ceil(initial));
   updateTimer();
   if (state.timeLeft <= 0) {
-    submitAnswer(-1, true);
+    submitAnswer(-1);
     return;
   }
   state.timer = window.setInterval(() => {
@@ -122,7 +124,7 @@ function startTimer(remainingSeconds = null) {
     updateTimer();
     if (state.timeLeft <= 0) {
       stopTimer();
-      submitAnswer(-1, true);
+      submitAnswer(-1);
     }
   }, 1000);
 }
@@ -135,7 +137,7 @@ function resumeTimer() {
     updateTimer();
     if (state.timeLeft <= 0) {
       stopTimer();
-      submitAnswer(-1, true);
+      submitAnswer(-1);
     }
   }, 1000);
 }
@@ -578,7 +580,7 @@ function renderQuestion(remainingSeconds = null) {
     button.className = 'opt';
     button.type = 'button';
     button.textContent = `${index + 1}. ${text}`;
-    button.addEventListener('click', () => submitAnswer(index, false));
+    button.addEventListener('click', () => submitAnswer(index));
     options.appendChild(button);
   });
 
@@ -611,7 +613,7 @@ function renderFeedback(question, chosen, result) {
   }
 }
 
-async function submitAnswer(chosen, localTimeout = false) {
+async function submitAnswer(chosen) {
   if (state.answerPending || !state.sessionId || !state.question || !quizScreenActive()) return;
   const flowEpoch = quizFlow.current();
   const sessionId = state.sessionId;
@@ -629,22 +631,26 @@ async function submitAnswer(chosen, localTimeout = false) {
     });
     if (!isCurrentQuizFlow(flowEpoch, sessionId)) return;
 
+    const committedChoice = result.chosen;
+    if (!Number.isInteger(committedChoice) || committedChoice < -1 || committedChoice >= question.options.length) {
+      throw new Error('Сервер не подтвердил сохранённый ответ.');
+    }
     state.score = result.score;
     state.maxStreak = result.max_streak || state.maxStreak;
     state.streak = result.ok ? state.streak + 1 : 0;
     state.answers[questionIndex] = {
       question,
-      chosen,
+      chosen: committedChoice,
       correct: result.correct_index,
       ok: result.ok,
-      timedOut: result.timed_out || localTimeout,
+      timedOut: Boolean(result.timed_out),
       explanation: result.explanation || '',
     };
     state.awardedPoints = result.points || 0;
     state.dailyBonus = result.daily_bonus || 0;
     state.newAchievements = result.new_achievements || [];
 
-    renderFeedback(question, chosen, result);
+    renderFeedback(question, committedChoice, result);
     haptic(result.ok ? 'success' : 'error');
     state.answerPending = false;
 
@@ -792,6 +798,7 @@ function showReview() {
 
 async function openStats() {
   showScreen('leaderboard');
+  const epoch = profileViewEpoch;
   document.querySelector('#screen-leaderboard h2').textContent = '📊 Моя статистика';
   $('.tabs').classList.add('hidden');
   const list = $('#lbList');
@@ -799,6 +806,7 @@ async function openStats() {
 
   try {
     const profile = await api('/api/me');
+    if (epoch !== profileViewEpoch) return;
     list.replaceChildren();
     const entry = profile.entry || {};
     const summary = document.createElement('div');
@@ -814,6 +822,7 @@ async function openStats() {
       list.appendChild(row);
     });
   } catch (error) {
+    if (epoch !== profileViewEpoch) return;
     list.textContent = error.status === 401 ? 'Открой приложение из Telegram, чтобы увидеть статистику.' : 'Статистика временно недоступна.';
   }
 }
@@ -826,11 +835,13 @@ async function openLeaderboard() {
 
   $$('.tab').forEach((tab) => {
     tab.onclick = async () => {
+      const epoch = ++profileViewEpoch;
       $$('.tab').forEach((item) => item.classList.remove('active'));
       tab.classList.add('active');
       list.textContent = 'Загрузка…';
       try {
         const data = await api(`/api/leaderboard?cat=${encodeURIComponent(tab.dataset.tab)}`);
+        if (epoch !== profileViewEpoch) return;
         list.replaceChildren();
         if (!data.users?.length) {
           list.textContent = 'Пока пусто — пройди первый тест!';
@@ -861,6 +872,7 @@ async function openLeaderboard() {
           list.appendChild(row);
         });
       } catch (_) {
+        if (epoch !== profileViewEpoch) return;
         list.textContent = 'Таблица лидеров временно недоступна.';
       }
     };
