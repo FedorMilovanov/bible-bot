@@ -21,8 +21,9 @@ function boot() {
       get textContent() { return this.text || ''; },
       replaceChildren() { this.children = []; this.text = ''; },
       append(...nodes) { this.children.push(...nodes); },
-      appendChild(node) { this.children.push(node); },
-      addEventListener() {},
+      appendChild(node) { this.children.push(node); node.parent = this; },
+      remove() { if (this.parent) this.parent.children = this.parent.children.filter((node) => node !== this); },
+      addEventListener(name, callback) { this["on" + name] = callback; },
       click() { return this.onclick?.(); },
     };
   }
@@ -42,15 +43,18 @@ function boot() {
     addEventListener() {},
   };
   const pending = [];
+  let now = 1000;
+  let tick;
   const clock = { setTimeout: () => 1, clearTimeout() {} };
   const window = { QuizFlowGuard: class extends QuizFlowGuard { constructor() { super(clock); } },
-    CourseCatalog: {}, scrollTo() {}, setTimeout: clock.setTimeout };
+    CourseCatalog: {}, scrollTo() {}, setTimeout: clock.setTimeout,
+    performance: { now: () => now }, setInterval(callback) { tick = callback; return 2; } };
   const context = vm.createContext({ window, document, console, clearInterval() {},
-    fetch(url, request) { return new Promise((resolve) => pending.push({url, request, resolve})); } });
+    fetch(url, request) { return new Promise((resolve, reject) => pending.push({url, request, resolve, reject})); } });
   const source = fs.readFileSync(path.join(__dirname, '../../miniapp/app.js'), 'utf8');
   assert.match(source, /void bootstrapMiniApp\(\);/);
   vm.runInContext(source.replace('void bootstrapMiniApp();', ''), context);
-  return { tabs, options, pending, get, run: (code) => vm.runInContext(code, context) };
+  return { tabs, options, pending, get, advance(ms) { now += ms; tick?.(); }, run: (code) => vm.runInContext(code, context) };
 }
 
 async function reply(request, body) {
@@ -99,4 +103,43 @@ test('local timeout hint cannot override server confirmed replay result', async 
   await reply(env.pending[0], {chosen: 0, ok: true, timed_out: false, correct_index: 0, score: 1, finished: true});
   await answer;
   assert.equal(env.run('state.answers[0].timedOut'), false);
+});
+
+test('timer follows elapsed monotonic time even when browser misses interval ticks', () => {
+  const env = boot();
+  env.run("showScreen('quiz'); state.timeLimit = 30; startTimer(20)");
+  env.advance(7500);
+  assert.equal(env.run('state.timeLeft'), 13);
+});
+
+test('missing timed presentation is not treated as an expired question', () => {
+  const env = boot();
+  env.run("showScreen('quiz'); state.sessionId = 's'; state.question = {id:'q', question:'Q', options:['A','B']}; state.timeLimit = 30;");
+  assert.throws(() => env.run('startTimer(null)'));
+  assert.equal(env.pending.length, 0);
+});
+
+test('network loss preserves original answer intent and exposes explicit retry', async () => {
+  const env = boot();
+  env.run("showScreen('quiz'); state.sessionId = 's'; state.question = {id:'q', question:'Q', options:['A','B']}; state.total = 1;");
+  const answer = env.run('submitAnswer(1)');
+  env.pending[0].reject(new Error('offline'));
+  await answer;
+  assert.equal(env.options.every(button => button.disabled), true);
+  const retry = env.get('#quizOptions').children[0];
+  assert.ok(retry);
+  const failedRetry = retry.click();
+  assert.equal(retry.disabled, true);
+  env.pending[1].reject(new Error("still offline"));
+  await failedRetry;
+  assert.equal(retry.disabled, false);
+  assert.equal(env.get("#quizOptions").children.length, 1);
+  const again = retry.click();
+  assert.equal(JSON.parse(env.pending[2].request.body).chosen, 1);
+  assert.equal(JSON.parse(env.pending[2].request.body).question_id, 'q');
+  await reply(env.pending[2], {chosen: 1, ok: true, timed_out: false, correct_index: 1, score: 1, finished: true});
+  await again;
+  assert.equal(env.run('state.answers[0].chosen'), 1);
+  assert.equal(env.get('#quizOptions').children.length, 0);
+  assert.equal(env.options[1].classList.contains('correct'), true);
 });

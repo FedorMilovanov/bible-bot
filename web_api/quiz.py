@@ -173,10 +173,45 @@ def _answered_review_payload(session: dict) -> list[dict]:
     return recovered
 
 
+def _present_current_question(session: dict, sessions) -> dict | None:
+    """Persist first presentation once, including after reload between questions."""
+    if session.get("question_sent_at") is not None:
+        return session
+    from pymongo import ReturnDocument
+
+    query = {
+        "_id": session["_id"],
+        "user_id": session["user_id"],
+        "status": "in_progress",
+        "current_index": session["current_index"],
+    }
+    presented = sessions.find_one_and_update(
+        {**query, "question_sent_at": None},
+        {"$set": {"question_sent_at": time.time(), "updated_at_dt": _now()}},
+        return_document=ReturnDocument.AFTER,
+    )
+    if presented is None:
+        # A concurrent presentation may win; never restart that deadline.
+        presented = sessions.find_one(query)
+    if not presented or presented.get("question_sent_at") is None:
+        return None
+    return presented
+
+
 def _active_session_payload(session: dict, *, resumed: bool) -> dict | None:
     current = _current_question_payload(session)
     if current is None:
         return None
+    if session.get("time_limit") and session.get("question_sent_at") is None:
+        sessions = miniapp_sessions()
+        if sessions is None:
+            return None
+        session = _present_current_question(session, sessions)
+        if session is None:
+            return None
+        current = _current_question_payload(session)
+        if current is None:
+            return None
     return {
         "active": True,
         "session_id": str(session["_id"]),
@@ -536,18 +571,9 @@ def get_current_question(user: dict, payload: dict) -> tuple[dict | None, str | 
         return None, "quiz session is inconsistent", 409
 
     if session.get("question_sent_at") is None:
-        now_ts = time.time()
-        sessions.update_one(
-            {
-                "_id": session_id,
-                "user_id": user_id,
-                "status": "in_progress",
-                "current_index": index,
-                "question_sent_at": None,
-            },
-            {"$set": {"question_sent_at": now_ts, "updated_at_dt": _now()}},
-        )
-        session = sessions.find_one({"_id": session_id, "user_id": user_id}) or session
+        session = _present_current_question(session, sessions)
+        if session is None:
+            return None, "quiz session is inconsistent", 409
 
     current = _current_question_payload(session)
     if current is None:
