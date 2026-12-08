@@ -1,4 +1,4 @@
-"""Human-reviewed cognitive difficulty for the exposed Chapter-1/TMS courses.
+"""Explicit editorial cognitive difficulty for the complete production question bank.
 
 Difficulty is about the task a learner must perform, not about whether a card
 contains Greek, history, or long words.
@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 
-LEVEL_REVIEW_ID = "chapter1-practical-cognitive-levels-2026-09-v3"
+LEVEL_REVIEW_ID = "chapter3-5-cognitive-levels-2026-12-v5"
 VALID_LEVELS = frozenset({"base", "core", "advanced"})
 
 
@@ -68,6 +68,64 @@ _BASE_IDS = frozenset(
         # Practical pool: this one item is direct textual recall despite living
         # in an application course.
         "prac_06",
+
+        # Chapter 2 direct text, morphology, and source recognition.
+        "ch2_text_001", "ch2_text_002", "ch2_text_003", "ch2_text_004",
+        "ch2_text_005", "ch2_text_006", "ch2_text_007", "ch2_text_008",
+        "ch2_text_009", "ch2_text_010", "ch2_text_011", "ch2_text_012",
+        "ch2_text_013", "ch2_text_014", "ch2_text_015", "ch2_text_016",
+        "ch2_text_017", "ch2_text_018", "ch2_text_019", "ch2_text_020",
+        "ch2_text_021", "ch2_text_022", "ch2_text_023", "ch2_text_024",
+        "ch2_text_025", "ch2_text_026", "ch2_text_027", "ch2_text_028",
+        "ch2_text_029", "ch2_text_030",
+        "ch2_gr_001", "ch2_gr_003", "ch2_gr_004", "ch2_gr_005",
+        "ch2_gr_008", "ch2_gr_009", "ch2_gr_010", "ch2_gr_012",
+        "ch2_gr_013", "ch2_gr_014", "ch2_gr_015", "ch2_gr_016",
+        "ch2_gr_017",
+        "ch2_ot_001", "ch2_ot_002", "ch2_ot_003", "ch2_ot_004",
+        "ch2_ot_005", "ch2_ot_006", "ch2_ot_007", "ch2_ot_008",
+        "ch2_ot_009",
+
+        # Chapter 3: explicit AI-editorial classification, owner-authorized candidate.
+        "ch3_text_101", "ch3_text_102", "ch3_text_103", "ch3_text_104",
+        "ch3_text_105", "ch3_text_106", "ch3_text_107", "ch3_text_108",
+        "ch3_text_109", "ch3_text_110", "ch3_text_111", "ch3_text_112",
+        "ch3_gr_101", "ch3_gr_103", "ch3_gr_115", "ch3_gr_117",
+        "ch3_ot_101", "ch3_ot_103", "ch3_ot_104", "ch3_hist_102",
+        "ch3_hist_104", "ch3_hist_106", "ch3_theol_104", "ch3_theol_106",
+        "ch3_text_201", "ch3_text_202", "ch3_text_203", "ch3_text_204",
+        "ch3_text_205", "ch3_text_206", "ch3_text_207", "ch3_text_208",
+        "ch3_gr_201", "ch3_gr_202", "ch3_gr_203", "ch3_gr_204",
+        "ch3_gr_205", "ch3_gr_206", "ch3_gr_207", "ch3_gr_208",
+        "ch3_gr_209", "ch3_gr_211", "ch3_gr_212", "ch3_text_301",
+        "ch3_text_302", "ch3_text_303", "ch3_text_304", "ch3_text_305",
+        "ch3_gr_301", "ch3_gr_302", "ch3_gr_303", "ch3_gr_304",
+        "ch3_gr_305", "ch3_gr_306", "ch3_gr_307", "ch3_gr_308",
+        "ch3_gr_309", "ch3_text_001", "ch3_text_002", "ch3_text_003",
+        "ch3_text_004", "ch3_text_005", "ch3_text_006", "ch3_text_007",
+        "ch3_text_008", "ch3_text_009", "ch3_text_010", "ch3_gr_001",
+        "ch3_gr_002", "ch3_gr_003", "ch3_gr_004", "ch3_gr_005",
+        "ch3_gr_006", "ch3_gr_007", "ch3_gr_008", "ch3_gr_009",
+        "ch3_gr_010", "ch3_gr_011", "ch3_gr_012", "ch3_gr_013",
+        "ch3_gr_014", "ch3_gr_015",
+
+        # Chapter 4: explicit AI-editorial classification, owner-authorized candidate.
+        "ch4_text_001", "ch4_text_002", "ch4_text_003", "ch4_text_004",
+        "ch4_text_005", "ch4_text_006", "ch4_text_007", "ch4_text_008",
+        "ch4_text_009", "ch4_text_010", "ch4_text_011", "ch4_text_012",
+        "ch4_text_013", "ch4_gr_001", "ch4_gr_002", "ch4_gr_003",
+        "ch4_gr_004", "ch4_gr_005", "ch4_gr_006", "ch4_theol_001",
+        "ch4_theol_002", "ch4_theol_003", "ch4_lex_001", "ch4_tc_004",
+        "ch4_syn_002",
+
+        # Chapter 5: explicit AI-editorial classification, owner-authorized candidate.
+        "ch5_w3q_046", "ch5_w3q_048", "ch5_w3q_049", "ch5_w3q_052",
+        "ch5_w3q_055", "ch5_w3q_056", "ch5_w3q_057", "ch5_w3q_060",
+        "ch5_w3q_061", "ch5_w3q_064", "ch5_w3q_065", "ch5_w3q_066",
+        "ch5_w3q_067", "ch5_w3q_069", "ch5_w3q_070", "ch5_w3q_072",
+        "ch5_w3q_076", "ch5_w3q_082", "ch5_w3q_086", "ch5_w3q_090",
+        "ch5_w3q_094", "ch5_w3q_095", "ch5_w3q_096", "ch5_w3q_106",
+        "ch5_w3q_107", "ch5_w3q_141",
     }
 )
 
@@ -146,6 +204,40 @@ _CORE_IDS = frozenset(
         "pracSit_19", "pracSit_20",
         "prac17_es2_02", "prac17_es2_04", "prac17_es2_05", "prac17_es2_06",
         "prac17_es2_07", "prac17_es2_09", "prac17_es2_10",
+
+        # Chapter 2 one-step semantics, contextual theology, and application.
+        "ch2_gr_006", "ch2_gr_011",
+        "ch2_app_001", "ch2_app_002", "ch2_app_003", "ch2_app_005",
+        "ch2_app_006",
+        "ch2_theol_004", "ch2_theol_006", "ch2_theol_009", "ch2_theol_010",
+
+        # Chapter 3: explicit AI-editorial classification, owner-authorized candidate.
+        "ch3_gr_105", "ch3_gr_109", "ch3_gr_111", "ch3_gr_113",
+        "ch3_gr_119", "ch3_ot_102", "ch3_ot_105", "ch3_hist_103",
+        "ch3_hist_107", "ch3_theol_103", "ch3_theol_105", "ch3_theol_108",
+        "ch3_disp_101", "ch3_disp_102", "ch3_disp_104", "ch3_disp_105",
+        "ch3_app_101", "ch3_app_103", "ch3_app_104", "ch3_app_105",
+        "ch3_app_106", "ch3_app_107", "ch3_ot_202", "ch3_ot_203",
+        "ch3_ot_204", "ch3_ot_205", "ch3_ot_206", "ch3_ot_208",
+        "ch3_theol_201", "ch3_theol_202", "ch3_theol_203", "ch3_theol_204",
+        "ch3_disp_201", "ch3_app_201", "ch3_app_202", "ch3_app_203",
+        "ch3_app_204", "ch3_ot_301", "ch3_ot_302", "ch3_ot_303",
+        "ch3_theol_303", "ch3_theol_304", "ch3_app_301", "ch3_app_303",
+        "ch3_app_304", "ch3_ot_001", "ch3_ot_004", "ch3_theol_002",
+        "ch3_theol_005", "ch3_app_001",
+
+        # Chapter 4: explicit AI-editorial classification, owner-authorized candidate.
+        "ch4_ot_002", "ch4_syn_001", "ch4_disputed_002", "ch4_disputed_004",
+        "ch4_disputed_005", "ch4_course_001", "ch4_tc_001", "ch4_tc_003",
+        "ch4_app_001", "ch4_app_002", "ch4_app_004", "ch4_app_005",
+
+        # Chapter 5: explicit AI-editorial classification, owner-authorized candidate.
+        "ch5_w3q_047", "ch5_w3q_050", "ch5_w3q_054", "ch5_w3q_058",
+        "ch5_w3q_059", "ch5_w3q_063", "ch5_w3q_068", "ch5_w3q_071",
+        "ch5_w3q_073", "ch5_w3q_074", "ch5_w3q_075", "ch5_w3q_077",
+        "ch5_w3q_081", "ch5_w3q_083", "ch5_w3q_087", "ch5_w3q_089",
+        "ch5_w3q_108", "ch5_w3q_109", "ch5_w3q_110", "ch5_w3q_112",
+        "ch5_w3q_118", "ch5_w3q_120", "ch5_w3q_134", "ch5_w3q_142",
     }
 )
 
@@ -197,6 +289,41 @@ _ADVANCED_IDS = frozenset(
         "prac17_11", "prac17_15",
         "pracSit_11", "pracSit_13", "pracSit_18",
         "prac17_es2_01", "prac17_es2_03", "prac17_es2_08",
+
+        # Chapter 2 evidence discrimination: lexical/syntactic ambiguity,
+        # contested readings, socio-historical reconstruction, and multi-step
+        # theological synthesis.
+        "ch2_gr_002", "ch2_gr_007",
+        "ch2_disputed_001", "ch2_disputed_002", "ch2_disputed_003",
+        "ch2_disputed_004",
+        "ch2_hist_001", "ch2_hist_003", "ch2_hist_004", "ch2_hist_005",
+        "ch2_theol_001", "ch2_theol_002", "ch2_theol_003", "ch2_theol_005",
+        "ch2_theol_008",
+
+        # Chapter 3: explicit AI-editorial classification, owner-authorized candidate.
+        "ch3_gr_107", "ch3_hist_101", "ch3_hist_105", "ch3_theol_101",
+        "ch3_theol_102", "ch3_theol_107", "ch3_disp_103", "ch3_disp_106",
+        "ch3_app_102", "ch3_app_108", "ch3_gr_210", "ch3_ot_201",
+        "ch3_ot_207", "ch3_ot_304", "ch3_disp_301", "ch3_theol_301",
+        "ch3_theol_302", "ch3_app_302", "ch3_ot_002", "ch3_ot_003",
+        "ch3_ot_005", "ch3_theol_001", "ch3_theol_003", "ch3_theol_004",
+        "ch3_disp_001", "ch3_disp_002", "ch3_disp_003", "ch3_disp_004",
+        "ch3_disp_005", "ch3_disp_006", "ch3_app_002", "ch3_app_003",
+        "ch3_app_004",
+
+        # Chapter 4: explicit AI-editorial classification, owner-authorized candidate.
+        "ch4_ot_001", "ch4_ot_003", "ch4_ot_004", "ch4_disputed_001",
+        "ch4_disputed_003", "ch4_disputed_006", "ch4_course_002", "ch4_course_003",
+        "ch4_hist_001", "ch4_hist_002", "ch4_hist_003", "ch4_hist_004",
+        "ch4_tc_002", "ch4_lex_002", "ch4_app_003",
+
+        # Chapter 5: explicit AI-editorial classification, owner-authorized candidate.
+        "ch5_w3q_051", "ch5_w3q_053", "ch5_w3q_062", "ch5_w3q_078",
+        "ch5_w3q_079", "ch5_w3q_080", "ch5_w3q_084", "ch5_w3q_085",
+        "ch5_w3q_088", "ch5_w3q_105", "ch5_w3q_111", "ch5_w3q_117",
+        "ch5_w3q_119", "ch5_w3q_125", "ch5_w3q_126", "ch5_w3q_127",
+        "ch5_w3q_128", "ch5_w3q_133", "ch5_w3q_135", "ch5_w3q_136",
+        "ch5_w3q_143", "ch5_w3q_144",
     }
 )
 
@@ -206,9 +333,7 @@ REVIEWED_LEVEL_BY_ID = {
     **{question_id: "advanced" for question_id in _ADVANCED_IDS},
 }
 
-# These are the only pools whose user-facing product names currently make a
-# difficulty promise. TMS is included because its own easy/medium/hard sublayer
-# is explicitly authored in the stable IDs.
+# All production leaf pools now have explicit per-card cognitive levels.
 REVIEWED_LEVEL_POOLS = frozenset(
     {
         "easy_p1", "easy_p2",
@@ -219,6 +344,7 @@ REVIEWED_LEVEL_POOLS = frozenset(
         "nero", "geography",
         "intro1", "intro2", "intro3",
         "practical_p1", "practical_p2",
+        "chapter2", "chapter3", "chapter4", "chapter5",
     }
 )
 
@@ -256,12 +382,12 @@ def _assert_review_map() -> None:
     )
     if overlap:
         raise ValueError(f"difficulty review assigns multiple levels: {sorted(overlap)}")
-    if len(REVIEWED_LEVEL_BY_ID) != 392:
+    if len(REVIEWED_LEVEL_BY_ID) != 759:
         raise ValueError(
-            "difficulty review must cover exactly 392 reviewed Chapter-1/context/practical cards; "
+            "difficulty review must cover exactly 759 individually classified production cards; "
             f"got {len(REVIEWED_LEVEL_BY_ID)}"
         )
-    if reviewed_level_counts() != {"base": 113, "core": 192, "advanced": 87}:
+    if reviewed_level_counts() != {"base": 298, "core": 289, "advanced": 172}:
         raise ValueError(f"unexpected difficulty distribution: {reviewed_level_counts()}")
 
 

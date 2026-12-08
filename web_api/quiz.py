@@ -173,10 +173,45 @@ def _answered_review_payload(session: dict) -> list[dict]:
     return recovered
 
 
+def _present_current_question(session: dict, sessions) -> dict | None:
+    """Persist first presentation once, including after reload between questions."""
+    if session.get("question_sent_at") is not None:
+        return session
+    from pymongo import ReturnDocument
+
+    query = {
+        "_id": session["_id"],
+        "user_id": session["user_id"],
+        "status": "in_progress",
+        "current_index": session["current_index"],
+    }
+    presented = sessions.find_one_and_update(
+        {**query, "question_sent_at": None},
+        {"$set": {"question_sent_at": time.time(), "updated_at_dt": _now()}},
+        return_document=ReturnDocument.AFTER,
+    )
+    if presented is None:
+        # A concurrent presentation may win; never restart that deadline.
+        presented = sessions.find_one(query)
+    if not presented or presented.get("question_sent_at") is None:
+        return None
+    return presented
+
+
 def _active_session_payload(session: dict, *, resumed: bool) -> dict | None:
     current = _current_question_payload(session)
     if current is None:
         return None
+    if session.get("time_limit") and session.get("question_sent_at") is None:
+        sessions = miniapp_sessions()
+        if sessions is None:
+            return None
+        session = _present_current_question(session, sessions)
+        if session is None:
+            return None
+        current = _current_question_payload(session)
+        if current is None:
+            return None
     return {
         "active": True,
         "session_id": str(session["_id"]),
@@ -266,7 +301,8 @@ def get_active_quiz(user: dict) -> tuple[dict | None, str | None, int]:
 
 def cancel_quiz(user: dict, payload: dict) -> tuple[dict | None, str | None, int]:
     """Owner-scoped, idempotent cancellation that never deletes completion evidence."""
-    session_id = str(payload.get("session_id", "")).strip()
+    raw_session_id = payload.get("session_id")
+    session_id = raw_session_id.strip() if isinstance(raw_session_id, str) else ""
     if not session_id:
         return None, "session_id is required", 400
 
@@ -359,13 +395,29 @@ def cancel_quiz(user: dict, payload: dict) -> tuple[dict | None, str | None, int
     return None, "quiz session changed while cancellation was in progress", 409
 
 
+def start_request_type_error(payload: dict) -> str | None:
+    """Reject ambiguous JSON values before resolving courses or accessing storage."""
+    if "mode" in payload and not isinstance(payload["mode"], str):
+        return "invalid quiz mode"
+    if "challenge" in payload and not isinstance(payload["challenge"], bool):
+        return "invalid challenge flag"
+    if "count" in payload and type(payload["count"]) is not int:
+        return "invalid question count"
+    if any(key in payload and not isinstance(payload[key], str) for key in ("course_key", "pool_key")):
+        return "invalid course selection"
+    return None
+
+
 def start_quiz(user: dict, payload: dict) -> tuple[dict | None, str | None, int]:
+    error = start_request_type_error(payload)
+    if error is not None:
+        return None, error, 400
     pool_key = str(payload.get("pool_key", "")).strip()
     mode = str(payload.get("mode", "relaxed")).strip()
     if mode not in MODE_CONFIG:
         return None, "invalid quiz mode", 400
 
-    is_challenge = bool(payload.get("challenge"))
+    is_challenge = payload.get("challenge", False)
     if is_challenge:
         if pool_key != "random_all":
             return None, "challenge requires random_all pool", 400
@@ -378,10 +430,7 @@ def start_quiz(user: dict, payload: dict) -> tuple[dict | None, str | None, int]
         expected_count = 10
 
     if "count" in payload:
-        try:
-            requested_count = int(payload["count"])
-        except (TypeError, ValueError):
-            return None, "invalid question count", 400
+        requested_count = payload["count"]
         if requested_count != expected_count:
             return None, f"question count must be {expected_count}", 400
     count = expected_count
@@ -517,7 +566,8 @@ def start_quiz(user: dict, payload: dict) -> tuple[dict | None, str | None, int]
 
 
 def get_current_question(user: dict, payload: dict) -> tuple[dict | None, str | None, int]:
-    session_id = str(payload.get("session_id", "")).strip()
+    raw_session_id = payload.get("session_id")
+    session_id = raw_session_id.strip() if isinstance(raw_session_id, str) else ""
     if not session_id:
         return None, "session_id is required", 400
 
@@ -536,18 +586,9 @@ def get_current_question(user: dict, payload: dict) -> tuple[dict | None, str | 
         return None, "quiz session is inconsistent", 409
 
     if session.get("question_sent_at") is None:
-        now_ts = time.time()
-        sessions.update_one(
-            {
-                "_id": session_id,
-                "user_id": user_id,
-                "status": "in_progress",
-                "current_index": index,
-                "question_sent_at": None,
-            },
-            {"$set": {"question_sent_at": now_ts, "updated_at_dt": _now()}},
-        )
-        session = sessions.find_one({"_id": session_id, "user_id": user_id}) or session
+        session = _present_current_question(session, sessions)
+        if session is None:
+            return None, "quiz session is inconsistent", 409
 
     current = _current_question_payload(session)
     if current is None:
@@ -598,14 +639,29 @@ def _claim_or_resume_finalization(session: dict, sessions) -> dict | None:
 
     if session.get("leaderboard_recorded") and session.get("status") in {"finalizing", "score_error"}:
         try:
+            # A stale caller may observe a recoverable snapshot after another
+            # worker has finished. Only a recoverable document can be resumed.
             sessions.update_one(
-                {"_id": session["_id"], "leaderboard_recorded": True},
+                {
+                    "_id": session["_id"],
+                    "leaderboard_recorded": True,
+                    "status": "score_error",
+                },
                 {"$set": {"status": "finalizing", "updated_at_dt": _now()}},
             )
+            latest = sessions.find_one({"_id": session["_id"]})
         except Exception as exc:
             _log_quiz_failure("failed to resume Mini App finalization", exc)
             return None
-        return sessions.find_one({"_id": session["_id"]}) or session
+        if latest and (
+            latest.get("status") == "finished"
+            or (
+                latest.get("leaderboard_recorded")
+                and latest.get("status") in {"finalizing", "score_error"}
+            )
+        ):
+            return latest
+        return None
 
     try:
         from pymongo import ReturnDocument
@@ -694,7 +750,11 @@ def _finalize_quiz(session: dict, user: dict) -> dict | None:
         _log_quiz_failure("failed to persist Mini App result", exc)
         try:
             sessions.update_one(
-                {"_id": result_id},
+                {
+                    "_id": result_id,
+                    "leaderboard_recorded": True,
+                    "status": "finalizing",
+                },
                 {
                     "$set": {
                         "status": "score_error",
@@ -703,6 +763,9 @@ def _finalize_quiz(session: dict, user: dict) -> dict | None:
                     }
                 },
             )
+            stored = sessions.find_one({"_id": result_id})
+            if stored and stored.get("status") == "finished":
+                return _stored_result(stored)
         except Exception as mark_exc:
             _log_quiz_failure("failed to mark Mini App score error", mark_exc)
         return None
@@ -715,7 +778,11 @@ def _finalize_quiz(session: dict, user: dict) -> dict | None:
     finished_at = _now()
     try:
         sessions.update_one(
-            {"_id": result_id, "leaderboard_recorded": True},
+            {
+                "_id": result_id,
+                "leaderboard_recorded": True,
+                "status": {"$in": ["finalizing", "score_error"]},
+            },
             {
                 "$set": {
                     "status": "finished",
@@ -762,6 +829,7 @@ def _replay_answer_response(session: dict, requested_question_id: str, user: dic
         session = miniapp_sessions().find_one({"_id": session["_id"]}) or session
 
     return {
+        "chosen": int(answered["chosen"]),
         "ok": bool(answered.get("ok")),
         "timed_out": bool(answered.get("timed_out")),
         "correct_index": int(answered.get("correct", question["correct"])),
@@ -777,11 +845,12 @@ def _replay_answer_response(session: dict, requested_question_id: str, user: dic
 
 
 def answer_quiz(user: dict, payload: dict) -> tuple[dict | None, str | None, int]:
-    session_id = str(payload.get("session_id", "")).strip()
-    requested_question_id = str(payload.get("question_id", "")).strip()
-    try:
-        chosen = int(payload.get("chosen", -1))
-    except (TypeError, ValueError):
+    raw_session_id = payload.get("session_id")
+    session_id = raw_session_id.strip() if isinstance(raw_session_id, str) else ""
+    raw_question_id = payload.get("question_id")
+    requested_question_id = raw_question_id.strip() if isinstance(raw_question_id, str) else ""
+    chosen = payload.get("chosen")
+    if type(chosen) is not int:
         return None, "invalid answer", 400
     if not session_id:
         return None, "session_id is required", 400
@@ -901,6 +970,7 @@ def answer_quiz(user: dict, payload: dict) -> tuple[dict | None, str | None, int
         result = finalized
 
     return {
+        "chosen": chosen,
         "ok": ok,
         "timed_out": timed_out,
         "correct_index": correct_index,

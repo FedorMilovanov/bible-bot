@@ -264,3 +264,69 @@ def test_concurrent_weekly_sync_cannot_regress_a_better_result(monkeypatch):
     stored = weekly.docs["2026-W32_random20_123"]
     assert stored["best_score"] == 20
     assert stored["best_time"] == 80.0
+
+def test_missing_weekly_store_keeps_existing_result_retryable(monkeypatch):
+    users = ReceiptUserCollection(_receipt())
+    monkeypatch.setattr(database, "collection", users)
+    monkeypatch.setattr(database, "weekly_lb_collection", None)
+    kwargs = {
+        "user_id": 123, "result_id": "session-weekly",
+        "username": "tester", "first_name": "Test",
+        "mode": "random20", "score": 20, "total": 20, "time_seconds": 88.5,
+    }
+    with pytest.raises(RuntimeError, match="weekly leaderboard collection"):
+        result_store.apply_challenge_result_once(**kwargs)
+    weekly = FakeWeeklyCollection()
+    monkeypatch.setattr(database, "weekly_lb_collection", weekly)
+    assert result_store.apply_challenge_result_once(**kwargs)["points"] == 120
+    assert weekly.docs["2026-W32_random20_123"]["best_time"] == 88.5
+
+
+def test_replay_uses_immutable_receipt_duration(monkeypatch):
+    receipt = {**_receipt(), "score": 20, "total": 20, "time_seconds": 88.5}
+    users = ReceiptUserCollection(receipt)
+    weekly = FakeWeeklyCollection()
+    monkeypatch.setattr(database, "collection", users)
+    monkeypatch.setattr(database, "weekly_lb_collection", weekly)
+    assert result_store.apply_challenge_result_once(
+        user_id=123, result_id="session-weekly", username="tester",
+        first_name="Test", mode="random20", score=20, total=20, time_seconds=1,
+    ) == receipt
+    assert weekly.docs["2026-W32_random20_123"]["best_time"] == 88.5
+
+
+@pytest.mark.parametrize("patch", [
+    {"score": 19}, {"total": 21}, {"mode": "hardcore20"},
+])
+def test_conflicting_challenge_replay_cannot_write_weekly_projection(monkeypatch, patch):
+    users = ReceiptUserCollection({
+        **_receipt(), "score": 20, "total": 20, "time_seconds": 88.5,
+    })
+    weekly = FakeWeeklyCollection()
+    monkeypatch.setattr(database, "collection", users)
+    monkeypatch.setattr(database, "weekly_lb_collection", weekly)
+    kwargs = {
+        "user_id": 123, "result_id": "session-weekly",
+        "username": "tester", "first_name": "Test",
+        "mode": "random20", "score": 20, "total": 20, "time_seconds": 88.5,
+    }
+    with pytest.raises(RuntimeError, match="receipt"):
+        result_store.apply_challenge_result_once(**{**kwargs, **patch})
+    assert weekly.write_calls == 0
+
+
+@pytest.mark.parametrize("patch", [
+    {"kind": "regular"}, {"level_key": "hardcore20"},
+    {"score": 20}, {"score": 20, "total": 20, "time_seconds": float("inf")},
+])
+def test_invalid_challenge_receipt_fails_closed(monkeypatch, patch):
+    users = ReceiptUserCollection({**_receipt(), **patch})
+    weekly = FakeWeeklyCollection()
+    monkeypatch.setattr(database, "collection", users)
+    monkeypatch.setattr(database, "weekly_lb_collection", weekly)
+    with pytest.raises(RuntimeError, match="receipt"):
+        result_store.apply_challenge_result_once(
+            user_id=123, result_id="session-weekly", username="tester",
+            first_name="Test", mode="random20", score=20, total=20, time_seconds=88.5,
+        )
+    assert weekly.write_calls == 0

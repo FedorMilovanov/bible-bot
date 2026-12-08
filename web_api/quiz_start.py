@@ -93,11 +93,14 @@ def _resolve_normal_course(payload: dict, mode: str):
 
 def start_quiz(user: dict, payload: dict) -> tuple[dict | None, str | None, int]:
     """Create/resume one durable Mini App quiz without mixing ranking pools."""
-    mode = str(payload.get("mode", "relaxed")).strip()
+    error = core.start_request_type_error(payload)
+    if error is not None:
+        return None, error, 400
+    mode = payload.get("mode", "relaxed").strip()
     if mode not in core.MODE_CONFIG:
         return None, "invalid quiz mode", 400
 
-    is_challenge = bool(payload.get("challenge"))
+    is_challenge = payload.get("challenge", False)
     course_key: str | None = None
     if is_challenge:
         # Challenge remains an independent competitive authority.  It is not a
@@ -146,10 +149,7 @@ def start_quiz(user: dict, payload: dict) -> tuple[dict | None, str | None, int]
             return None, f"question pool contains fewer than {expected_count} questions", 409
 
     if "count" in payload:
-        try:
-            requested_count = int(payload["count"])
-        except (TypeError, ValueError):
-            return None, "invalid question count", 400
+        requested_count = payload["count"]
         if requested_count != expected_count:
             return None, f"question count must be {expected_count}", 400
     count = expected_count

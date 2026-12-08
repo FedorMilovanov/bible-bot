@@ -83,6 +83,7 @@ _PUBLIC_ERROR_MESSAGES = {
     "challenge does not accept course_key": "challenge does not accept course_key",
     "client cannot override server course policy": "client cannot override server course policy",
     "invalid challenge mode": "invalid challenge mode",
+    "invalid challenge flag": "invalid challenge flag",
     "course unavailable": "course unavailable",
     "invalid course selection": "invalid course selection",
     "question pool unavailable": "question pool unavailable",
