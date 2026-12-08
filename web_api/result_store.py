@@ -16,6 +16,7 @@ atomically update progress counters only and carry strict zero-economics receipt
 """
 from __future__ import annotations
 
+import hashlib
 import logging
 import math
 import re
@@ -55,6 +56,45 @@ def _today_utc() -> str:
 def _week_id_utc(moment: datetime | None = None) -> str:
     iso = (moment or _now_utc_naive()).date().isocalendar()
     return f"{iso.year}-W{iso.week:02d}"
+
+
+def _result_completed_at(completed_at: datetime | None) -> datetime:
+    now = _now_utc_naive()
+    if completed_at is None:
+        return now
+    if not isinstance(completed_at, datetime):
+        raise ValueError("invalid result completion timestamp")
+    if completed_at.tzinfo is not None:
+        completed_at = completed_at.astimezone(UTC).replace(tzinfo=None)
+    if completed_at > now:
+        raise ValueError("result completion timestamp is in the future")
+    return completed_at
+
+
+def _bonus_reservation(
+    entry: dict, *, result_id: str, today: str, mode: str | None,
+) -> tuple[bool, dict, dict]:
+    """Use the same first-result owner as Telegram in the aggregate CAS."""
+    from legacy_result_store import (
+        assert_result_chronology, entry_field, result_bonus_owner_path, stored_day,
+    )
+
+    assert_result_chronology(entry, today, mode)
+    date_field = f"{mode}_last_bonus_date" if mode else "last_daily_bonus"
+    last_bonus = stored_day(entry, date_field)
+    if last_bonus is not None and last_bonus > today:
+        raise RuntimeError("result completion day predates newer bonus state")
+    if mode is None:
+        last_perfect = stored_day(entry, "last_perfect_date")
+        if last_perfect is not None and last_perfect > today:
+            raise RuntimeError("result completion day predates newer perfect result")
+    path = result_bonus_owner_path(today, mode)
+    _, exists = entry_field(entry, path)
+    if exists:
+        return False, {}, {}
+    # Namespace Mini App owners so the independent result ID spaces cannot alias.
+    owner = hashlib.sha256(f"miniapp:{result_id}".encode("utf-8")).hexdigest()
+    return last_bonus != today, {path: {"$exists": False}}, {path: owner}
 
 
 def _receipt_week_id(receipt: dict) -> str:
@@ -380,6 +420,7 @@ def apply_regular_result_once(
     score_multiplier: float,
     is_perfect: bool,
     max_streak: int,
+    completed_at: datetime | None = None,
 ) -> dict | None:
     """Atomically apply a normal Mini App result under canonical pool policy."""
     import database
@@ -404,6 +445,8 @@ def apply_regular_result_once(
     total = max(1, int(total))
     multiplier = max(0.0, float(score_multiplier))
     uid = str(user_id)
+    completed = _result_completed_at(completed_at)
+    today = completed.strftime("%Y-%m-%d")
 
     for _attempt in range(_RESULT_CAS_RETRIES):
         existing = collection.find_one({"_id": uid})
@@ -413,7 +456,9 @@ def apply_regular_result_once(
         if prior_receipt:
             return prior_receipt
 
-        today = _today_utc()
+        eligible, owner_query, owner_set = _bonus_reservation(
+            existing, result_id=result_id, today=today, mode=None,
+        )
         last_activity = existing.get("daily_activity_last", "")
         daily_streak = int(existing.get("daily_activity_streak", 0))
         if last_activity != today:
@@ -430,7 +475,7 @@ def apply_regular_result_once(
                 daily_streak = 1
 
         bonus = 0
-        if existing.get("last_daily_bonus", "") != today:
+        if eligible:
             bonus = 15 if daily_streak >= 7 else 10 if daily_streak >= 3 else 5
 
         ppq = database.POINTS_PER_QUESTION.get(level_key, 1)
@@ -442,12 +487,14 @@ def apply_regular_result_once(
             "new_achievements": [],
             "kind": "regular",
             "level_key": level_key,
+            "completed_at": completed.isoformat(),
         }
 
         set_fields = {
             "username": username or "",
             "first_name": first_name or "Пользователь",
             "last_activity": _now_utc_naive(),
+            **owner_set,
         }
         if last_activity != today:
             set_fields["daily_activity_streak"] = daily_streak
@@ -483,7 +530,7 @@ def apply_regular_result_once(
             result_id,
             update,
             receipt,
-            expected={"total_tests": _cas_expected(existing, "total_tests")},
+            expected={"total_tests": _cas_expected(existing, "total_tests"), **owner_query},
         )
         if stored is not None:
             return stored
@@ -533,6 +580,7 @@ def apply_challenge_result_once(
     score: int,
     total: int,
     time_seconds: float,
+    completed_at: datetime | None = None,
 ) -> dict | None:
     """Atomically apply Challenge aggregates and ensure monotonic weekly sync."""
     import database
@@ -552,6 +600,9 @@ def apply_challenge_result_once(
         raise ValueError("invalid Challenge duration")
     time_seconds = float(time_seconds)
     uid = str(user_id)
+    completed = _result_completed_at(completed_at)
+    today = completed.strftime("%Y-%m-%d")
+    week_id = _week_id_utc(completed)
 
     for _attempt in range(_RESULT_CAS_RETRIES):
         existing = collection.find_one({"_id": uid})
@@ -574,9 +625,9 @@ def apply_challenge_result_once(
             )
             return prior_receipt
 
-        today = _today_utc()
-        week_id = _week_id_utc()
-        eligible = existing.get(f"{mode}_last_bonus_date", "") != today
+        eligible, owner_query, owner_set = _bonus_reservation(
+            existing, result_id=result_id, today=today, mode=mode,
+        )
         bonus = database.compute_bonus(score, mode, eligible)
         base_points = score * database.POINTS_PER_QUESTION.get(mode, 1)
         awarded_points = base_points + bonus
@@ -589,6 +640,7 @@ def apply_challenge_result_once(
             "username": username or "",
             "first_name": first_name or "Пользователь",
             "last_activity": _now_utc_naive(),
+            **owner_set,
         }
         if eligible:
             set_fields[f"{mode}_last_bonus_date"] = today
@@ -630,6 +682,7 @@ def apply_challenge_result_once(
             "kind": "challenge",
             "level_key": mode,
             "week_id": week_id,
+            "completed_at": completed.isoformat(),
             "score": score,
             "total": total,
             "time_seconds": time_seconds,
@@ -653,7 +706,7 @@ def apply_challenge_result_once(
             result_id,
             update,
             receipt,
-            expected={"total_tests": _cas_expected(existing, "total_tests")},
+            expected={"total_tests": _cas_expected(existing, "total_tests"), **owner_query},
         )
         if stored is None:
             continue

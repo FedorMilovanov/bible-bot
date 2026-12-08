@@ -492,3 +492,129 @@ def test_new_challenge_receipt_survives_weekly_store_outage(monkeypatch):
     assert users.doc["total_tests"] == 1
     assert users.doc["total_points"] == 120
     assert weekly.doc["best_time"] == 90
+
+@pytest.mark.parametrize("challenge", [False, True])
+def test_first_delayed_result_uses_completion_day_and_week(monkeypatch, challenge):
+    completed = datetime(2026, 8, 9, 23, 59, 59)
+    processed = datetime(2026, 8, 10, 0, 0, 2)
+    users = FakeUserCollection(base_user())
+    projections = []
+    monkeypatch.setattr(database, "collection", users)
+    monkeypatch.setattr(database, "db", None, raising=False)
+    monkeypatch.setattr(result_store, "_now_utc_naive", lambda: processed)
+    monkeypatch.setattr(result_store, "_sync_weekly_challenge_result", lambda **kw: projections.append(kw))
+    kwargs = dict(user_id=123, result_id="calendar-1", username="tester",
+                  first_name="Test", time_seconds=90, completed_at=completed)
+    if challenge:
+        receipt = result_store.apply_challenge_result_once(
+            **kwargs, mode="random20", score=20, total=20,
+        )
+        assert receipt["week_id"] == "2026-W32"
+        assert projections[0]["week_id"] == "2026-W32"
+        assert users.doc["random20_last_bonus_date"] == "2026-08-09"
+        assert users.doc["challenge_streak_last_date"] == "2026-08-09"
+        assert receipt["daily_bonus"] == 100
+    else:
+        receipt = result_store.apply_regular_result_once(
+            **kwargs, level_key="easy_p1", score=10, total=10,
+            score_multiplier=1, is_perfect=True, max_streak=10,
+        )
+        assert users.doc["last_daily_bonus"] == "2026-08-09"
+        assert users.doc["daily_activity_last"] == "2026-08-09"
+        assert users.doc["last_perfect_date"] == "2026-08-09"
+        assert receipt["daily_bonus"] == 5
+    assert receipt["completed_at"] == completed.isoformat()
+
+
+@pytest.mark.parametrize("challenge", [False, True])
+def test_miniapp_respects_telegram_reserved_bonus_owner(monkeypatch, challenge):
+    completed = datetime(2026, 8, 9, 12)
+    user = base_user()
+    if challenge:
+        user["challenge_bonus_result_owners"] = {"random20": {"20260809": "telegram-owner"}}
+    else:
+        user["normal_bonus_result_owners"] = {"20260809": "telegram-owner"}
+    users = FakeUserCollection(user)
+    monkeypatch.setattr(database, "collection", users)
+    monkeypatch.setattr(database, "db", None, raising=False)
+    monkeypatch.setattr(result_store, "_now_utc_naive", lambda: completed)
+    monkeypatch.setattr(result_store, "_sync_weekly_challenge_result", lambda **_: None)
+    kwargs = dict(user_id=123, result_id="other-surface", username="tester",
+                  first_name="Test", time_seconds=90, completed_at=completed)
+    if challenge:
+        receipt = result_store.apply_challenge_result_once(**kwargs, mode="random20", score=20, total=20)
+        assert users.doc["challenge_bonus_result_owners"]["random20"]["20260809"] == "telegram-owner"
+        assert receipt["points"] == 20
+    else:
+        receipt = result_store.apply_regular_result_once(
+            **kwargs, level_key="easy_p1", score=7, total=10,
+            score_multiplier=1, is_perfect=False, max_streak=3,
+        )
+        assert users.doc["normal_bonus_result_owners"]["20260809"] == "telegram-owner"
+        assert receipt["points"] == 7
+    assert receipt["daily_bonus"] == 0
+
+
+@pytest.mark.parametrize("challenge", [False, True])
+def test_late_unapplied_result_cannot_rewind_newer_calendar_state(monkeypatch, challenge):
+    completed = datetime(2026, 8, 9, 23, 59)
+    user = base_user()
+    user["daily_activity_last"] = "2026-08-10"
+    user["daily_activity_streak"] = 4
+    users = FakeUserCollection(user)
+    monkeypatch.setattr(database, "collection", users)
+    monkeypatch.setattr(database, "db", None, raising=False)
+    monkeypatch.setattr(result_store, "_now_utc_naive", lambda: datetime(2026, 8, 10, 12))
+    monkeypatch.setattr(result_store, "_sync_weekly_challenge_result", lambda **_: pytest.fail("unexpected projection"))
+    kwargs = dict(user_id=123, result_id="calendar-stale", username="tester",
+                  first_name="Test", time_seconds=90, completed_at=completed)
+    with pytest.raises(RuntimeError, match="predates"):
+        if challenge:
+            result_store.apply_challenge_result_once(**kwargs, mode="random20", score=20, total=20)
+        else:
+            result_store.apply_regular_result_once(
+                **kwargs, level_key="easy_p1", score=7, total=10,
+                score_multiplier=1, is_perfect=False, max_streak=3,
+            )
+    assert users.doc == user
+
+
+@pytest.mark.parametrize("challenge", [False, True])
+def test_first_miniapp_result_reserves_shared_bonus_owner(monkeypatch, challenge):
+    completed = datetime(2026, 8, 9, 12)
+    users = FakeUserCollection(base_user())
+    monkeypatch.setattr(database, "collection", users)
+    monkeypatch.setattr(database, "db", None, raising=False)
+    monkeypatch.setattr(result_store, "_now_utc_naive", lambda: completed)
+    monkeypatch.setattr(result_store, "_sync_weekly_challenge_result", lambda **_: None)
+    kwargs = dict(user_id=123, result_id="calendar-owner", username="tester",
+                  first_name="Test", time_seconds=90, completed_at=completed)
+    if challenge:
+        receipt = result_store.apply_challenge_result_once(**kwargs, mode="random20", score=20, total=20)
+        assert users.doc["challenge_bonus_result_owners"]["random20"]["20260809"]
+        assert receipt["daily_bonus"] == 100
+    else:
+        receipt = result_store.apply_regular_result_once(
+            **kwargs, level_key="easy_p1", score=7, total=10,
+            score_multiplier=1, is_perfect=False, max_streak=3,
+        )
+        assert users.doc["normal_bonus_result_owners"]["20260809"]
+        assert receipt["daily_bonus"] == 5
+
+    from legacy_bonus_store import (
+        claim_challenge_bonus_for_result, claim_daily_bonus_for_result,
+    )
+
+    points = users.doc["total_points"]
+    if challenge:
+        later = claim_challenge_bonus_for_result(
+            user_id=123, result_id="later-telegram-result",
+            day="2026-08-09", mode="random20", score=20,
+        )
+    else:
+        later = claim_daily_bonus_for_result(
+            user_id=123, result_id="later-telegram-result",
+            day="2026-08-09", daily_streak=1,
+        )
+    assert later["bonus"] == 0
+    assert users.doc["total_points"] == points
