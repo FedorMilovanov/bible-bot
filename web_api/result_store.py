@@ -17,6 +17,7 @@ atomically update progress counters only and carry strict zero-economics receipt
 from __future__ import annotations
 
 import logging
+import math
 import re
 from datetime import UTC, datetime, timedelta
 
@@ -155,7 +156,7 @@ def _sync_weekly_challenge_result(
 
     weekly = getattr(database, "weekly_lb_collection", None)
     if weekly is None:
-        return
+        raise RuntimeError("weekly leaderboard collection is unavailable")
 
     resolved_week_id = str(week_id or _week_id_utc())
     doc_id = f"{resolved_week_id}_{mode}_{user_id}"
@@ -491,6 +492,37 @@ def apply_regular_result_once(
     return None
 
 
+def _validated_challenge_projection(
+    receipt: dict, *, mode: str, score: int, total: int, time_seconds: float,
+) -> float:
+    """Bind weekly projection to the receipt; preserve pre-snapshot receipts."""
+    if receipt.get("kind") != "challenge" or receipt.get("level_key") != mode:
+        raise RuntimeError("Challenge receipt identity mismatch")
+    fields = {"score", "total", "time_seconds"}
+    present = fields.intersection(receipt)
+    if not present:
+        # Historical receipts predate the durable score/time snapshot.
+        return time_seconds
+    if present != fields:
+        raise RuntimeError("Challenge receipt snapshot is incomplete")
+    if (
+        type(receipt["score"]) is not int
+        or type(receipt["total"]) is not int
+        or receipt["score"] != score
+        or receipt["total"] != total
+    ):
+        raise RuntimeError("Challenge receipt score or total mismatch")
+    elapsed = receipt["time_seconds"]
+    if (
+        isinstance(elapsed, bool)
+        or not isinstance(elapsed, (int, float))
+        or not math.isfinite(elapsed)
+        or elapsed < 0
+    ):
+        raise RuntimeError("Challenge receipt duration is invalid")
+    return float(elapsed)
+
+
 def apply_challenge_result_once(
     *,
     user_id: int,
@@ -511,6 +543,14 @@ def apply_challenge_result_once(
 
     score = max(0, min(int(score), int(total)))
     total = max(1, int(total))
+    if (
+        isinstance(time_seconds, bool)
+        or not isinstance(time_seconds, (int, float))
+        or not math.isfinite(time_seconds)
+        or time_seconds < 0
+    ):
+        raise ValueError("invalid Challenge duration")
+    time_seconds = float(time_seconds)
     uid = str(user_id)
 
     for _attempt in range(_RESULT_CAS_RETRIES):
@@ -519,13 +559,17 @@ def apply_challenge_result_once(
             return None
         prior_receipt = _receipt_from(existing, result_id)
         if prior_receipt:
+            projection_time = _validated_challenge_projection(
+                prior_receipt, mode=mode, score=score, total=total,
+                time_seconds=time_seconds,
+            )
             _sync_weekly_challenge_result(
                 user_id=user_id,
                 username=username,
                 first_name=first_name,
                 mode=mode,
                 score=score,
-                time_seconds=time_seconds,
+                time_seconds=projection_time,
                 week_id=_receipt_week_id(prior_receipt),
             )
             return prior_receipt
@@ -586,6 +630,9 @@ def apply_challenge_result_once(
             "kind": "challenge",
             "level_key": mode,
             "week_id": week_id,
+            "score": score,
+            "total": total,
+            "time_seconds": time_seconds,
         }
         update = {
             "$inc": {
@@ -611,13 +658,17 @@ def apply_challenge_result_once(
         if stored is None:
             continue
 
+        projection_time = _validated_challenge_projection(
+            stored, mode=mode, score=score, total=total,
+            time_seconds=time_seconds,
+        )
         _sync_weekly_challenge_result(
             user_id=user_id,
             username=username,
             first_name=first_name,
             mode=mode,
             score=score,
-            time_seconds=time_seconds,
+            time_seconds=projection_time,
             week_id=_receipt_week_id(stored),
         )
         return stored

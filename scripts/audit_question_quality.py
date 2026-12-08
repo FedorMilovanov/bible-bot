@@ -1071,11 +1071,16 @@ def level_ladder_note(report: AuditReport) -> str:
     summary = ladder_summary(_pool_items())
     reviewed = summary["reviewed"]
     derived = summary["derived"]
-    return (
-        f"Индивидуально проверенный когнитивный уровень уже имеют "
+    reviewed_note = (
+        f"Индивидуально проверенный когнитивный уровень имеют "
         f"{summary['reviewed_cards']} карточек (base {reviewed['base']}, "
-        f"core {reviewed['core']}, advanced {reviewed['advanced']}). "
-        f"Остальные {summary['derived_cards']} пока получают только audit-прокси "
+        f"core {reviewed['core']}, advanced {reviewed['advanced']})."
+    )
+    if not summary["derived_cards"] and not summary["authored_cards"]:
+        return reviewed_note + " Все производственные карточки имеют явный уровень; audit-прокси не используется."
+    return (
+        reviewed_note
+        + f" Остальные {summary['derived_cards']} получают только audit-прокси "
         f"(base {derived['base']}, core {derived['core']}, advanced {derived['advanced']}) "
         "из claim_type/confidence; этот прокси не считается продуктовым уровнем."
     )
@@ -1285,7 +1290,6 @@ def render_markdown(report: AuditReport, *, budget: dict[str, Any] | None = None
     lines.append(
         "- `levels.*` — распределение по трудности. "
         + level_ladder_note(report)
-        + " Развести курсы по уровням можно будет после того, как этот уровень появится у карточки."
     )
     lines.append("")
     lines.append("## Что делать по приоритету")
@@ -1348,11 +1352,17 @@ def render_markdown(report: AuditReport, *, budget: dict[str, Any] | None = None
     level_pools = [
         finding for finding in report.findings if finding.check_id == "levels.derived_tiers_only"
     ]
-    lines.append(
-        "2. Добавить проверенное поле `level` (база/ядро/продвинутый) и развести курсы по уровням: "
-        f"`levels.derived_tiers_only` сейчас отмечает {len(level_pools)} пулов, где трудность "
-        "выводится из `claim_type`/`confidence`, а не из отдельного проверенного поля."
-    )
+    if level_pools:
+        lines.append(
+            "2. Добавить проверенное поле `level` (база/ядро/продвинутый): "
+            f"`levels.derived_tiers_only` отмечает {len(level_pools)} пулов, где трудность "
+            "выводится из `claim_type`/`confidence`, а не из отдельного проверенного поля."
+        )
+    else:
+        lines.append(
+            "2. Все производственные карточки имеют явный когнитивный уровень; "
+            "состав учебных и рейтинговых пулов не изменён."
+        )
     info_checks = Counter(
         finding.check_id for finding in report.by_severity(INFO)
     )
@@ -1370,8 +1380,8 @@ def render_markdown(report: AuditReport, *, budget: dict[str, Any] | None = None
         + info_summary
         + ". `language.latin_jargon` по пулам: "
         + jargon_summary
-        + ". Базовые recall-карточки, различия длины в коротких label-наборах и "
-        "производные уровни остаются видимыми в ratchet и не объявляются исправленными "
+        + ". Базовые recall-карточки и различия длины в коротких label-наборах "
+        "остаются видимыми в ratchet и не объявляются исправленными "
         "только потому, что они не блокируют релиз."
     )
     lines.append(

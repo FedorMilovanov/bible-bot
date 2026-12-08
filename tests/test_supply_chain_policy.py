@@ -67,7 +67,7 @@ def test_required_pip_audit_job_includes_dependency_review() -> None:
     assert "if: github.event_name == 'pull_request'" in workflow
     assert (
         "uses: actions/dependency-review-action@"
-        "a1d282b36b6f3519aa1f3fc636f609c47dddb294"
+        "bbc44d14a204704ccc493733616cd1e93a0321ec"
     ) in workflow
     assert "fail-on-severity: moderate" in workflow
     dependency_review = workflow.index("uses: actions/dependency-review-action@")
