@@ -30,6 +30,10 @@ Follow the [shared local execution protocol](https://github.com/FedorMilovanov/A
 
 Use hosted CI for quiz/data and Telegram bot tests; never use a real Telegram account or production database as a substitute for isolated fixtures, and preserve provider/deployment authority.
 
+## VISUAL LOOP — визуальная приёмка Mini App
+
+Для видимых и интерактивных поверхностей Mini App применять [канонический VISUAL LOOP](https://github.com/FedorMilovanov/AuditRepo/blob/main/references/VISUAL_LOOP_PROTOCOL.md): точная ревизия, реальные браузерные кадры до/после, просмотр исполнителем, проверка затронутых состояний и независимая/владельческая приёмка по применимости. Не выдавать DOM, unit-тесты или синтетический fixture за визуальную сертификацию production. Полную браузерную матрицу выполнять в hosted CI; локальные короткие пробы — только в рамках ресурсного протокола. Не вводить отдельный визуальный gate для backend, источниковедения или редакторских задач.
+
 ## 2. Production architecture boundaries
 
 - `telegram_production.py` is the only production Telegram composition root.

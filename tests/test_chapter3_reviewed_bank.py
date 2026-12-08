@@ -109,7 +109,11 @@ def test_root_product_registry_is_exactly_reviewed_bank_and_only_authority_is_ra
     assert len(root_pool) == len(CHAPTER3_REVIEWED_QUESTIONS) == 165
     reviewed_by_id = {item["id"]: item for item in CHAPTER3_REVIEWED_QUESTIONS}
     for item in root_pool:
-        assert item is reviewed_by_id[item["id"]]
+        original = reviewed_by_id[item["id"]]
+        assert item is not original
+        assert item["options"] is not original["options"]
+        assert set(item) == set(original) | {"level"}
+        assert {k: v for k, v in item.items() if k != "level"} == original
 
     # Reviewed manifest remains the immutable earlier checkpoint. Later stacked
     # layers separately authorized normal learning, source audit and ranked modes.

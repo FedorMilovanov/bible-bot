@@ -70,7 +70,11 @@ def test_release_audit_preserves_epistemic_and_source_boundaries():
 
 
 def test_chapter4_is_reviewed_only_learning_pool_and_absent_from_gameplay():
-    assert questions.POOL_REGISTRY["chapter4"] == list(CHAPTER4_REVIEWED_QUESTIONS)
+    product = questions.POOL_REGISTRY["chapter4"]
+    for original, card in zip(CHAPTER4_REVIEWED_QUESTIONS, product, strict=True):
+        assert card is not original
+        assert set(card) == set(original) | {"level"}
+        assert {k: v for k, v in card.items() if k != "level"} == original
     chapter4_ids = _ids(CHAPTER4_REVIEWED_QUESTIONS)
     challenge_ids = set().union(*(_ids(pool) for pool in questions.CHALLENGE_POOLS.values()))
     assert chapter4_ids
