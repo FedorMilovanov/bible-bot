@@ -66,23 +66,18 @@ def _entry_field(entry: dict, path: str) -> tuple[object | None, bool]:
 
 
 def _nonnegative_int(value, field: str) -> int:
-    if isinstance(value, bool):
+    # BSON Int64 is an int subclass; bool and coerced numbers are not evidence.
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
         raise ValueError(f"{field} must be a non-negative integer")
-    try:
-        number = int(value)
-    except (TypeError, ValueError) as exc:
-        raise ValueError(f"{field} must be a non-negative integer") from exc
-    if number < 0:
-        raise ValueError(f"{field} must be a non-negative integer")
-    return number
+    return int(value)
 
 
 def _nonnegative_float(value, field: str) -> float:
-    if isinstance(value, bool):
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ValueError(f"{field} must be a finite non-negative number")
     try:
         number = float(value)
-    except (TypeError, ValueError) as exc:
+    except (TypeError, ValueError, OverflowError) as exc:
         raise ValueError(f"{field} must be a finite non-negative number") from exc
     if not math.isfinite(number) or number < 0:
         raise ValueError(f"{field} must be a finite non-negative number")
@@ -181,9 +176,17 @@ def record_battle_result(
         raise BattleStoreUnavailable("battle result write failed") from None
 
 
+def _validated_participants(battle: dict) -> tuple[int, int]:
+    creator_id = _nonnegative_int(battle["creator_id"], "creator id")
+    opponent_id = _nonnegative_int(battle["opponent_id"], "opponent id")
+    if not creator_id or not opponent_id or creator_id == opponent_id:
+        raise ValueError("battle participants must be distinct positive user ids")
+    return creator_id, opponent_id
+
+
 def _result_for_role(battle: dict, role: str) -> str:
-    creator_points = _nonnegative_int(battle.get("creator_points", 0), "creator points")
-    opponent_points = _nonnegative_int(battle.get("opponent_points", 0), "opponent points")
+    creator_points = _nonnegative_int(battle["creator_points"], "creator points")
+    opponent_points = _nonnegative_int(battle["opponent_points"], "opponent points")
     if creator_points == opponent_points:
         return "draw"
     winner = "creator" if creator_points > opponent_points else "opponent"
@@ -313,16 +316,20 @@ def claim_final_battle(
         if not battle:
             return None
 
+        # Validate the entire shared outcome before either user write.
+        creator_id, opponent_id = _validated_participants(battle)
+        creator_result = _result_for_role(battle, "creator")
+        opponent_result = _result_for_role(battle, "opponent")
         _apply_battle_outcome_once(
             battle_id,
-            int(battle["creator_id"]),
-            _result_for_role(battle, "creator"),
+            creator_id,
+            creator_result,
             first_name=battle.get("creator_name", "Игрок"),
         )
         _apply_battle_outcome_once(
             battle_id,
-            int(battle["opponent_id"]),
-            _result_for_role(battle, "opponent"),
+            opponent_id,
+            opponent_result,
             first_name=battle.get("opponent_name", "Игрок"),
         )
 

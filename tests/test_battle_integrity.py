@@ -359,3 +359,42 @@ def test_battle_store_failure_redacts_ids_and_raw_mongo_message(monkeypatch, cap
     assert "424242" not in caplog.text
     assert "mongo-sensitive-marker" not in caplog.text
     assert "battle opponent claim failed (PyMongoError)" in caplog.text
+
+@pytest.mark.parametrize("patch", [
+    {"score": 1.9}, {"score": "1"}, {"score": float("inf")},
+    {"points": 10.5}, {"points": "10"}, {"points": -0.5},
+    {"time_seconds": "4.5"}, {"time_seconds": 10**400},
+])
+def test_participant_rejects_noncanonical_numeric_evidence(monkeypatch, patch):
+    collection = FakeBattleCollection()
+    monkeypatch.setattr(database, "battles_collection", collection)
+    with pytest.raises(ValueError):
+        record_battle_result(
+            "b1", 10, "creator",
+            **{**{"score": 1, "time_seconds": 4.5, "points": 10}, **patch},
+        )
+    assert collection.claim_filter is None
+
+
+@pytest.mark.parametrize("field,value", [
+    ("opponent_id", None), ("opponent_id", "20"),
+    ("opponent_id", 10), ("opponent_id", True),
+    ("creator_id", -1), ("creator_points", None),
+    ("opponent_points", None), ("opponent_points", 10.9),
+    ("opponent_points", float("inf")),
+])
+def test_finalization_validates_both_participants_before_any_outcome(monkeypatch, field, value):
+    battle = _battle()
+    if value is None:
+        battle.pop(field)
+    else:
+        battle[field] = value
+    collection = FakeBattleCollection()
+    collection.find_result = battle
+    calls = []
+    monkeypatch.setattr(database, "battles_collection", collection)
+    monkeypatch.setattr(integrity, "_apply_battle_outcome_once", lambda *a, **k: calls.append((a, k)))
+    with pytest.raises(BattleStoreUnavailable, match="battle result data is invalid"):
+        claim_final_battle("b1")
+    assert calls == []
+    assert collection.claim_filter is None
