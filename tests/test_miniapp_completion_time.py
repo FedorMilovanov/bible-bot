@@ -104,7 +104,7 @@ def test_challenge_finalizer_uses_durable_completion_time_not_retry_time(monkeyp
     monkeypatch.setattr(quiz, "_now", lambda: started + timedelta(hours=4))
 
     def apply_once(**kwargs):
-        captured.append(kwargs["time_seconds"])
+        captured.append((kwargs["time_seconds"], kwargs["completed_at"]))
         return {"points": 18, "daily_bonus": 0, "new_achievements": []}
 
     monkeypatch.setattr(quiz, "apply_challenge_result_once", apply_once)
@@ -112,7 +112,7 @@ def test_challenge_finalizer_uses_durable_completion_time_not_retry_time(monkeyp
     result = quiz._finalize_quiz(deepcopy(claimed), USER)
 
     assert result["points"] == 18
-    assert captured == [42.0]
+    assert captured == [(42.0, completed)]
     assert sessions.finished["status"] == "finished"
 
 
