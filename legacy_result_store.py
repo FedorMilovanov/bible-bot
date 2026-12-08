@@ -61,7 +61,7 @@ def _receipt_path(result_id: str) -> str:
     return f"legacy_result_receipts.{_receipt_digest(result_id)}"
 
 
-def _entry_field(entry: dict, path: str) -> tuple[object | None, bool]:
+def entry_field(entry: dict, path: str) -> tuple[object | None, bool]:
     current: object = entry
     for part in path.split("."):
         if not isinstance(current, dict) or part not in current:
@@ -70,7 +70,7 @@ def _entry_field(entry: dict, path: str) -> tuple[object | None, bool]:
     return current, True
 
 
-def _bonus_owner_path(today: str, challenge_mode: str | None) -> str:
+def result_bonus_owner_path(today: str, challenge_mode: str | None) -> str:
     try:
         day_key = datetime.strptime(today, "%Y-%m-%d").strftime("%Y%m%d")
     except (TypeError, ValueError) as exc:
@@ -260,7 +260,7 @@ def _ensure_user(user_id: int, username: str, first_name: str) -> dict:
         raise LegacyResultStoreUnavailable("user stats lookup failed") from exc
 
 
-def _stored_day(entry: dict, field: str) -> str | None:
+def stored_day(entry: dict, field: str) -> str | None:
     value = entry.get(field, "")
     if value in (None, ""):
         return None
@@ -273,7 +273,7 @@ def _stored_day(entry: dict, field: str) -> str | None:
     return value
 
 
-def _assert_result_chronology(entry: dict, today: str, challenge_mode: str | None) -> None:
+def assert_result_chronology(entry: dict, today: str, challenge_mode: str | None) -> None:
     """Never rewind streak state when a pre-base crash is recovered late.
 
     A completed session may be recovered after another calendar day has already
@@ -282,13 +282,13 @@ def _assert_result_chronology(entry: dict, today: str, challenge_mode: str | Non
     calculation incorrect. Such out-of-order evidence remains retryable/manual
     instead of corrupting newer durable state.
     """
-    daily_last = _stored_day(entry, "daily_activity_last")
+    daily_last = stored_day(entry, "daily_activity_last")
     if daily_last is not None and daily_last > today:
         raise LegacyResultStoreUnavailable(
             "result completion day predates newer daily activity state"
         )
     if challenge_mode in _CHALLENGE_MODES:
-        challenge_last = _stored_day(entry, "challenge_streak_last_date")
+        challenge_last = stored_day(entry, "challenge_streak_last_date")
         if challenge_last is not None and challenge_last > today:
             raise LegacyResultStoreUnavailable(
                 "result completion day predates newer Challenge streak state"
@@ -440,7 +440,7 @@ def apply_base_result_once(
     today = result_completed.strftime("%Y-%m-%d")
     receipt_path = _receipt_path(result_id)
     result_owner = _receipt_digest(result_id)
-    bonus_owner_path = _bonus_owner_path(today, challenge_mode)
+    bonus_owner_path = result_bonus_owner_path(today, challenge_mode)
 
     ppq = database.POINTS_PER_QUESTION[level_key]
     earned_base = round(score * ppq * score_multiplier)
@@ -461,7 +461,7 @@ def apply_base_result_once(
     try:
         entry = _ensure_user(user_id, username, first_name)
         for _attempt in range(_BASE_CAS_RETRIES):
-            _assert_result_chronology(entry, today, challenge_mode)
+            assert_result_chronology(entry, today, challenge_mode)
             daily_fields = _daily_activity_fields(entry, today)
             challenge_fields = _challenge_streak_fields(entry, today, challenge_mode, score)
             achievement_state = _post_result_achievement_state(
@@ -515,7 +515,7 @@ def apply_base_result_once(
                     entry, "challenge_streak_last_date"
                 )
 
-            _owner_value, owner_exists = _entry_field(entry, bonus_owner_path)
+            _owner_value, owner_exists = entry_field(entry, bonus_owner_path)
             if not owner_exists:
                 query[bonus_owner_path] = {"$exists": False}
                 set_fields[bonus_owner_path] = result_owner

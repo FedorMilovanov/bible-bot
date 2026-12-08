@@ -354,6 +354,17 @@ def test_miniapp_scoring_and_legacy_telegram_scoring_share_cas(monkeypatch):
     assert users.doc["total_questions_answered"] == 20
     assert users.doc["total_correct_answers"] == 15
 
+    from legacy_bonus_store import claim_daily_bonus_for_result
+
+    legacy_bonus = claim_daily_bonus_for_result(
+        user_id=42,
+        result_id="tg-cross",
+        day=legacy_result_store.result_day(legacy["completed_at"]),
+        daily_streak=legacy["receipt"]["daily_streak"],
+    )
+    assert mini["daily_bonus"] + legacy_bonus["bonus"] == 5
+    assert users.doc["total_points"] == 20  # 7 + 8 base + one shared bonus
+
 
 def test_chapter_learning_and_scored_quiz_do_not_interfere(monkeypatch):
     users = AtomicUsers(_base_user(), competing_writes=2)
