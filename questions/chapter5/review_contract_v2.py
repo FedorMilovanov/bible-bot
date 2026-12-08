@@ -14,12 +14,32 @@ from ..research_release_authority import (
     RESEARCH_AUTHORITY_SHA,
     RESEARCH_REPOSITORY,
 )
+from .authoring_wave3o import AUTHORING_DELTA, card_digest
 from .bank import CHAPTER5_STAGING_QUESTIONS
 from .sources import SOURCE_CATALOG
 
 RESEARCH_AUTHORITY_DIGEST = RESEARCH_AUTHORITY_DIGEST_SHA256
 OWNING_LANE = "CANONICAL_AGENT1_V2_EDGE_ID"
 RANKING_DISPOSITION = "HOLD_NO_COMPETITIVE_AUTHORITY"
+
+# Historical reviews apply only to unchanged claims/cards. The six Wave 3o
+# cards require a real independent review of their exact new content and claim.
+# An independent reviewer records the review receipt here, never the author.
+WAVE3O_INDEPENDENT_RECEIPTS: dict[str, dict[str, str]] = {}
+WAVE3O_PENDING = "PENDING_INDEPENDENT_PRODUCT_READBACK"
+
+
+def wave3o_review_admitted(card: dict) -> bool:
+    cid = str(card["research_candidate_id"])
+    if cid not in AUTHORING_DELTA:
+        return True
+    receipt = WAVE3O_INDEPENDENT_RECEIPTS.get(cid, {})
+    return (
+        receipt.get("card_digest") == card_digest(card)
+        and receipt.get("claim_digest") == AUTHORING_DELTA[cid][1]
+        and bool(receipt.get("independent_review_ref"))
+        and receipt.get("status") == "PASS_INDEPENDENT_CONTENT_READBACK"
+    )
 
 CHAPTER5_CANDIDATE_IDS = tuple(CHAPTER5_RESEARCH_HANDOFF_V2)
 HISTORICAL_HOLD_IDS = frozenset({"w3q_050", "w3q_051", "w3q_075"})
@@ -29,6 +49,7 @@ TEXTUAL_UNIT = {
     "w3q_051": "1Pet5:2:kata-theon",
     "w3q_068": "1Pet5:10:four-forms-sblgnt",
     "w3q_075": "1Pet5:12:stete-hestekate",
+    "w3q_111": "1Pet5:12:stete-hestekate",
     "w3q_125": "1Pet5:2:complex-secondary-apparatus",
     "w3q_126": "1Pet5:10:four-forms-variants",
     "w3q_127": "1Pet5:12:stete-hestekate",
@@ -126,6 +147,8 @@ def _review_record(card: dict) -> dict:
     candidate_id = str(card["research_candidate_id"])
     research = CHAPTER5_RESEARCH_HANDOFF_V2[candidate_id]
     source_subset = tuple(str(source_id) for source_id in card["sources"])
+    admitted = wave3o_review_admitted(card)
+    readback = "PASS" if admitted else WAVE3O_PENDING
     prototype_id = _prototype_for_candidate(candidate_id)
     prototype_row = PROTOTYPE_AUDIT_RECORDS.get(prototype_id or "")
     rewrite_required = bool(
@@ -149,7 +172,7 @@ def _review_record(card: dict) -> dict:
         "claim_inspection_edge_ids": tuple(edge["edge_id"] for edge in edge_records),
         "claim_source_edges": edge_records,
         "source_subset": source_subset,
-        "safe_phrasing_review": "PASS_INDEPENDENT_CONTENT_READBACK",
+        "safe_phrasing_review": "PASS_INDEPENDENT_CONTENT_READBACK" if admitted else WAVE3O_PENDING,
         "blacklist_review": "PASS_AUTHORITATIVE_SURFACE",
         "claimed_type": str(card["claim_type"]),
         "claimed_confidence": str(card["confidence"]),
@@ -165,17 +188,18 @@ def _review_record(card: dict) -> dict:
             if prototype_row else "NO_RESEARCH_PROTOTYPE_FOR_CLAIM"
         ),
         "product_rewrite_disposition": (
-            "INDEPENDENT_PRODUCT_REWRITE_ACCEPTED"
-            if rewrite_required else "PRODUCT_CARD_REVIEWED_INDEPENDENTLY"
+            ("INDEPENDENT_PRODUCT_REWRITE_ACCEPTED"
+             if rewrite_required else "PRODUCT_CARD_REVIEWED_INDEPENDENTLY")
+            if admitted else WAVE3O_PENDING
         ),
         "content_readback": {
-            "question_matches_claim": "PASS",
-            "correct_not_stronger_than_evidence": "PASS",
-            "wrong_options_do_not_create_false_authority": "PASS",
-            "fake_consensus_absent": "PASS",
-            "universal_manuscript_claim_absent": "PASS",
-            "project_label_preserved": "PASS",
-            "history_not_inferred_from_text_form_alone": "PASS",
+            "question_matches_claim": readback,
+            "correct_not_stronger_than_evidence": readback,
+            "wrong_options_do_not_create_false_authority": readback,
+            "fake_consensus_absent": readback,
+            "universal_manuscript_claim_absent": readback,
+            "project_label_preserved": readback,
+            "history_not_inferred_from_text_form_alone": readback,
         },
     }
 
@@ -310,12 +334,13 @@ def validate_product_review(card: dict, review: dict) -> None:
         raise ValueError("Chapter-5 option surfaces must be four unique normalized strings")
 
     _validate_safe_authoritative_surface(card)
+    if not wave3o_review_admitted(card):
+        raise ValueError(f"{WAVE3O_PENDING}: {candidate_id}")
     if review.get("safe_phrasing_review") != "PASS_INDEPENDENT_CONTENT_READBACK":
         raise ValueError("safe-phrasing review missing")
     if review.get("blacklist_review") != "PASS_AUTHORITATIVE_SURFACE":
         raise ValueError("blacklist review missing")
 
-    prototype_id = review.get("prototype_id")
     classification = review.get("prototype_classification")
     if classification in {"REJECT_AS_PRODUCT_TEMPLATE", "NEEDS_REWRITE"}:
         if review.get("prototype_publication_authority") is not False:
@@ -360,10 +385,21 @@ def validate_full_bank() -> None:
 
 
 __all__ = [
-    "CHAPTER5_CANDIDATE_IDS", "HISTORICAL_HOLD_IDS", "NEEDS_REWRITE_PROTOTYPES",
-    "OWNING_LANE", "PRODUCT_REVIEW_RECORDS", "PROTOTYPE_AUDIT_RECORDS",
-    "REJECTED_PROTOTYPES", "RESEARCH_AUTHORITY_DIGEST", "RESEARCH_AUTHORITY_SHA",
-    "RANKING_DISPOSITION", "TEXTUAL_UNIT", "claim_digest", "claim_locator",
-    "expected_correct_position", "trace_product_card", "validate_full_bank",
+    "CHAPTER5_CANDIDATE_IDS",
+    "HISTORICAL_HOLD_IDS",
+    "NEEDS_REWRITE_PROTOTYPES",
+    "OWNING_LANE",
+    "PRODUCT_REVIEW_RECORDS",
+    "PROTOTYPE_AUDIT_RECORDS",
+    "RANKING_DISPOSITION",
+    "REJECTED_PROTOTYPES",
+    "RESEARCH_AUTHORITY_DIGEST",
+    "RESEARCH_AUTHORITY_SHA",
+    "TEXTUAL_UNIT",
+    "claim_digest",
+    "claim_locator",
+    "expected_correct_position",
+    "trace_product_card",
+    "validate_full_bank",
     "validate_product_review",
 ]

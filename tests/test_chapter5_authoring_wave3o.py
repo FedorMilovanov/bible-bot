@@ -1,5 +1,7 @@
 """Regression tests for the explicit Wave 3o authoring boundary."""
 from copy import deepcopy
+import json
+import lzma
 from pathlib import Path
 import runpy
 
@@ -54,3 +56,22 @@ def test_authoring_delta_rejects_unreviewed_scope(kind):
         cards.append(deepcopy(target))
     with pytest.raises(ValueError):
         APPLY(cards, claims)
+
+
+def test_exact_vendored_wave3o_projection():
+    payload = json.loads(lzma.decompress(
+        (ROOT / "data/1peter-research-handoff-v2.json.xz").read_bytes()
+    ))
+    claims = {r["candidate_id"]: r for r in payload["claims"]}
+    assert len(claims) == 144
+    assert sum(len(row["source_ids"]) for row in claims.values()) == 295
+    assert payload["research_authority_sha"] == "7045a31cb0eb420b89757536edd3653a865e2335"
+    cards = APPLY(RAW, claims)
+    ledger = json.loads((ROOT / "data/chapter5-release-audit.json").read_text(
+        encoding="utf-8"
+    ))["wave3oCandidate"]
+    actual = {
+        card["research_candidate_id"]: DELTA["card_digest"](card)
+        for card in cards if card["research_candidate_id"] in TARGETS
+    }
+    assert actual == ledger["candidateCardDigests"]

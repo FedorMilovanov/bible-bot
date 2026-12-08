@@ -188,5 +188,39 @@
     "finalGateEvidenceLocation": "PR #29 metadata plus GitHub Actions checks on the exact PR head",
     "finalGatePolicy": "Exact final SHA and CI/Security/CodeQL run evidence intentionally live outside this tracked file because embedding the SHA here would mutate the head being attested. Agent 5 must verify PR #29 metadata and checks on that exact head.",
     "status": "TRACKED_RELEASE_COMPLETE_EXACT_HEAD_EVIDENCE_IN_PR_METADATA"
+  },
+  "wave3oCandidate": {
+    "researchReleaseRepositorySha": "b9107a756f76c355f56f4af9d434a9517114d8ff",
+    "researchAuthoritySha": "7045a31cb0eb420b89757536edd3653a865e2335",
+    "researchAuthorityDigestSha256": "5b782b6139f13fc0a0d23ea57ded56dc1a310d9b497ae471cdb7d01c3a941d14",
+    "decodedBundleSha256": "278259793e4968029fdccb2ce9e85b7da5975c401ce628fed9a8e444482d0c13",
+    "affectedCandidateIds": [
+      "w3q_054",
+      "w3q_063",
+      "w3q_065",
+      "w3q_080",
+      "w3q_111",
+      "w3q_112"
+    ],
+    "status": "PENDING_INDEPENDENT_PRODUCT_AND_ADVERSARIAL_READBACK",
+    "rawAuthoringBankGitBlobSha": "7a02ccdef4f1089e66a9df263bca683f2b1f0d51",
+    "authoringDeltaGitBlobSha": "da0fdd725a8ad4e02c710561d06f745b776b4a2e",
+    "canonicalProjectionGitBlobSha": "dc5cb6a44d166c13b1870fc27e472612756ba434",
+    "candidateCardDigests": {
+      "w3q_054": "21b890ac0c8f367163d9f7e04ad6502545727564524a204f2fde5edb163e57c4",
+      "w3q_063": "626e7a5274017d471d3ec0ff31878a61a5b1a93b40cfdcf1c557e8dfadc37536",
+      "w3q_065": "54454e0bd31d5a2b79a691787e4e7da1aba20ae1760cea5671bf3ad316408429",
+      "w3q_080": "9a9a314770931cc8c8f12daf199599224c896cc3f28c53a41be4a52128d4b22e",
+      "w3q_111": "40ccf2676b7b6e4a364172ad92fb34a7d59d1f07374174f9daf4c5f539a88bb9",
+      "w3q_112": "7f0a526b8444039a8069811b3080b3d6cbbc3912063c2171df57d1e565a91136"
+    },
+    "projectedFullBankAudit": {
+      "cards": 759,
+      "blocker": 0,
+      "major": 0,
+      "minor": 0,
+      "info": 47
+    },
+    "rankingAdmissions": 0
   }
 }

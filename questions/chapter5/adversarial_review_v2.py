@@ -7,6 +7,8 @@ and repinned before this pass was allowed to return PASS.
 """
 from __future__ import annotations
 
+from .authoring_wave3o import AUTHORING_DELTA, card_digest
+from .bank import CHAPTER5_STAGING_QUESTIONS
 from .review_contract_v2 import (
     CHAPTER5_CANDIDATE_IDS,
     PRODUCT_REVIEW_RECORDS,
@@ -19,6 +21,25 @@ SECOND_PASS_RESOLVED_FINDINGS = {
     "w3q_127": "Research minimum source set required morphgnt_1peter alongside sblgnt and the secondary apparatus.",
 }
 SECOND_PASS_FINDING_COUNT = 0
+# The six changed cards need a new independent readback against their exact
+# content. The historical FIRST_GREEN_HEAD applies only to unchanged cards;
+# the new release CI receipt is checked on the actual PR outside this module.
+WAVE3O_SECOND_PASS_RECEIPTS: dict[str, dict[str, str]] = {}
+_CARDS = {card["research_candidate_id"]: card for card in CHAPTER5_STAGING_QUESTIONS}
+
+
+def _wave3o_second_pass_admitted(candidate_id: str) -> bool:
+    if candidate_id not in AUTHORING_DELTA:
+        return True
+    receipt = WAVE3O_SECOND_PASS_RECEIPTS.get(candidate_id, {})
+    return (
+        receipt.get("card_digest") == card_digest(_CARDS[candidate_id])
+        and receipt.get("claim_digest") == claim_digest(candidate_id)
+        and bool(receipt.get("independent_review_ref"))
+        and len(receipt.get("reviewed_head", "")) == 40
+        and all(c in "0123456789abcdef" for c in receipt["reviewed_head"])
+        and receipt.get("status") == "PASS_INDEPENDENT_ADVERSARIAL_READBACK"
+    )
 SECOND_PASS_MATRIX = (
     "question_matches_claim",
     "keyed_answer_evidence_bounded",
@@ -41,14 +62,18 @@ def _product_review_id(candidate_id: str) -> str:
 
 def _record(candidate_id: str) -> dict:
     resolved = SECOND_PASS_RESOLVED_FINDINGS.get(candidate_id)
+    admitted = _wave3o_second_pass_admitted(candidate_id)
+    status = "PASS_INDEPENDENT_ADVERSARIAL_READBACK" if admitted else "PENDING_INDEPENDENT_ADVERSARIAL_READBACK"
     return {
         "adversarial_review_id": f"ch5-adversarial-review-v2-{candidate_id}",
         "candidate_id": candidate_id,
         "product_review_id": _product_review_id(candidate_id),
         "claim_digest": claim_digest(candidate_id),
-        "first_green_head": FIRST_GREEN_HEAD,
-        "status": "PASS_INDEPENDENT_ADVERSARIAL_READBACK",
-        "checks": {check: "PASS" for check in SECOND_PASS_MATRIX},
+        "first_green_head": None if candidate_id in AUTHORING_DELTA else FIRST_GREEN_HEAD,
+        "reviewed_head": (WAVE3O_SECOND_PASS_RECEIPTS.get(candidate_id, {}).get("reviewed_head")
+                          if candidate_id in AUTHORING_DELTA else FIRST_GREEN_HEAD),
+        "status": status,
+        "checks": {check: "PASS" if admitted else "PENDING" for check in SECOND_PASS_MATRIX},
         "resolved_finding": resolved,
         "finding_count": 0,
     }
@@ -74,7 +99,12 @@ def validate_second_pass() -> None:
             raise ValueError("second-pass product-review linkage drift")
         if record["claim_digest"] != claim_digest(candidate_id):
             raise ValueError("second-pass claim digest drift")
-        if record["first_green_head"] != FIRST_GREEN_HEAD:
+        if not _wave3o_second_pass_admitted(candidate_id):
+            raise ValueError(f"PENDING_INDEPENDENT_ADVERSARIAL_READBACK: {candidate_id}")
+        if candidate_id in AUTHORING_DELTA:
+            if record["reviewed_head"] != WAVE3O_SECOND_PASS_RECEIPTS[candidate_id]["reviewed_head"]:
+                raise ValueError("Wave 3o second-pass reviewed-head drift")
+        elif record["first_green_head"] != FIRST_GREEN_HEAD:
             raise ValueError("second-pass first-green anchor drift")
         if record["status"] != "PASS_INDEPENDENT_ADVERSARIAL_READBACK":
             raise ValueError("second-pass status is not PASS")

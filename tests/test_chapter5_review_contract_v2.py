@@ -72,9 +72,9 @@ def test_exact_raw_and_canonical_product_bank_blobs_and_no_padding_machinery():
 
 def test_authority_identity_is_centralized_on_final_immutable_research_release():
     assert contract.RESEARCH_REPOSITORY == "FedorMilovanov/Research"
-    assert RESEARCH_RELEASE_REPOSITORY_SHA == "8d6e5bc3f303d0a6a2d1a15969e042907f3387db"
-    assert contract.RESEARCH_AUTHORITY_SHA == "0142430af8ba80f28e0fd9cde669d32611a1d2af"
-    assert contract.RESEARCH_AUTHORITY_DIGEST == "1f444991ecc2f180abdbe0f459148ba8dbf0a5045b1d8888e462683c78366c7d"
+    assert RESEARCH_RELEASE_REPOSITORY_SHA == "b9107a756f76c355f56f4af9d434a9517114d8ff"
+    assert contract.RESEARCH_AUTHORITY_SHA == "7045a31cb0eb420b89757536edd3653a865e2335"
+    assert contract.RESEARCH_AUTHORITY_DIGEST == "5b782b6139f13fc0a0d23ea57ded56dc1a310d9b497ae471cdb7d01c3a941d14"
     assert RESEARCH_HANDOFF_SCHEMA_VERSION == 2
 
 
@@ -312,3 +312,17 @@ def test_mutation_rejects_wrong_answer_position_metadata():
     review["correct_position"] = 1
     with pytest.raises(ValueError, match="answer-position metadata"):
         contract.validate_product_review(card, review)
+
+
+def test_wave3o_review_cannot_reuse_historical_pass(monkeypatch):
+    card = _card("w3q_054")
+    review = deepcopy(_review("w3q_054"))
+    monkeypatch.delitem(contract.WAVE3O_INDEPENDENT_RECEIPTS, "w3q_054", raising=False)
+    with pytest.raises(ValueError, match="PENDING_INDEPENDENT_PRODUCT_READBACK"):
+        contract.validate_product_review(card, review)
+
+
+def test_wave3o_review_receipt_rejects_modified_card():
+    card = deepcopy(_card("w3q_111"))
+    card["explanation"] += " changed"
+    assert not contract.wave3o_review_admitted(card)
