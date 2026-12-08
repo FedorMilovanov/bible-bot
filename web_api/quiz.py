@@ -604,7 +604,7 @@ def _stored_result(session: dict) -> dict:
     }
 
 
-def _completion_elapsed_seconds(session: dict) -> float:
+def _completion_snapshot(session: dict) -> tuple[float, datetime]:
     """Return stable quiz duration, using durable completion time for new sessions."""
     started_at = session.get("started_at_dt")
     if not isinstance(started_at, datetime):
@@ -629,7 +629,11 @@ def _completion_elapsed_seconds(session: dict) -> float:
     elapsed = (completed_at - started_at).total_seconds()
     if elapsed < 0:
         raise ValueError("Mini App completion time predates session start")
-    return elapsed
+    return elapsed, completed_at
+
+
+def _completion_elapsed_seconds(session: dict) -> float:
+    return _completion_snapshot(session)[0]
 
 
 def _claim_or_resume_finalization(session: dict, sessions) -> dict | None:
@@ -715,7 +719,7 @@ def _finalize_quiz(session: dict, user: dict) -> dict | None:
     result_id = str(claimed["_id"])
 
     try:
-        elapsed = _completion_elapsed_seconds(claimed)
+        elapsed, completed_at = _completion_snapshot(claimed)
         if claimed.get("is_challenge"):
             challenge_mode = claimed["stats_level_key"]
             receipt = apply_challenge_result_once(
@@ -727,6 +731,7 @@ def _finalize_quiz(session: dict, user: dict) -> dict | None:
                 score=score,
                 total=total,
                 time_seconds=elapsed,
+                completed_at=completed_at,
             )
             if receipt is None:
                 raise RuntimeError("challenge result receipt was not persisted")
@@ -743,6 +748,7 @@ def _finalize_quiz(session: dict, user: dict) -> dict | None:
                 score_multiplier=float(claimed.get("score_multiplier", 1.0)),
                 is_perfect=score == total,
                 max_streak=int(claimed.get("max_streak", 0)),
+                completed_at=completed_at,
             )
             if receipt is None:
                 raise RuntimeError("regular result receipt was not persisted")
