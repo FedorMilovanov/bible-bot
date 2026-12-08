@@ -93,7 +93,7 @@ def _bonus_reservation(
     if exists:
         return False, {}, {}
     # Namespace Mini App owners so the independent result ID spaces cannot alias.
-    owner = hashlib.sha256(f"miniapp:{result_id}".encode("utf-8")).hexdigest()
+    owner = hashlib.sha256(f"miniapp:{result_id}".encode()).hexdigest()
     return last_bonus != today, {path: {"$exists": False}}, {path: owner}
 
 
