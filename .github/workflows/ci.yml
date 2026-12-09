@@ -126,6 +126,8 @@ jobs:
           node --check miniapp/lifecycle.js
       - name: Run Mini App JavaScript unit tests
         run: node --test tests/js/*.test.js
+      - name: Install Chromium for Mini App browser smoke
+        run: python -m playwright install --with-deps chromium --only-shell
       - name: Build production container
         run: docker build --tag bible-bot-ci .
       - name: Verify production controller imports in built image
@@ -147,9 +149,10 @@ jobs:
 
           docker network create "$network" >/dev/null
           docker run --detach --rm --name "$mongo" --network "$network" mongo:7.0@sha256:be3d6353f3ea3fd3d22e016d19da20fcd6937eda0739eb6d2aeed335baa60f90 >/dev/null
-          docker run --detach --rm --name "$web" --network "$network" -p 18080:8080 \
+          docker run --detach --rm --name "$web" --network "$network" -p 127.0.0.1:18080:8080 \
             -e MONGO_URL=mongodb://bible-bot-ci-mongo:27017 \
             -e APP_ENV=development \
+            -e RENDER_GIT_COMMIT="$(git rev-parse HEAD)" \
             -e ALLOW_DEBUG_AUTH=true \
             -e BOT_TOKEN=123456:TEST_TOKEN \
             -e TELEGRAM_TRANSPORT=webhook \
@@ -159,6 +162,7 @@ jobs:
           for _ in {1..30}; do
             if curl --fail --silent --show-error http://127.0.0.1:18080/ready >/tmp/ready.json; then
               python scripts/container_e2e_smoke.py http://127.0.0.1:18080
+              python scripts/miniapp_browser_smoke.py "$RUNNER_TEMP/miniapp-visual" "$(git rev-parse HEAD)"
               exit 0
             fi
             sleep 1
@@ -166,3 +170,11 @@ jobs:
           docker logs "$web"
           docker logs "$mongo"
           exit 1
+      - name: Preserve Mini App browser evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: miniapp-browser-evidence
+          path: ${{ runner.temp }}/miniapp-visual
+          if-no-files-found: warn
+          retention-days: 7

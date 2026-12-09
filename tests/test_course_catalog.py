@@ -213,3 +213,22 @@ def test_catalog_and_telegram_surface_import_without_cycle(monkeypatch):
     import telegram_course_surface
 
     assert telegram_course_surface.legacy_level_config()["chapter2"]["pool_key"] == "chapter2"
+
+def test_public_learning_chapters_describe_their_actual_nonranking_policy():
+    for surface in (SURFACE_MINIAPP, SURFACE_TELEGRAM):
+        groups = {
+            group["key"]: group
+            for group in public_catalog(surface=surface)["groups"]
+        }
+        assert {"chapter2", "chapter3"} <= groups.keys()
+        for key in ("chapter2", "chapter3", "chapter4", "chapter5"):
+            if key not in groups:
+                continue
+            group = groups[key]
+            assert "без рейтинга" in group["description"]
+            assert "Reviewed" not in group["description"]
+            assert group["courses"]
+            for course in group["courses"]:
+                assert course["scoring_mode"] == SCORING_MODE_LEARNING
+                assert course["points_per_question"] == 0
+                assert "Reviewed" not in course["description"]
