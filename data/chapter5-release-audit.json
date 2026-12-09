@@ -202,7 +202,13 @@
       "w3q_111",
       "w3q_112"
     ],
-    "status": "PENDING_INDEPENDENT_PRODUCT_AND_ADVERSARIAL_READBACK",
+    "status": "PENDING_INDEPENDENT_ADVERSARIAL_READBACK",
+    "firstIndependentReview": {
+      "status": "PASS_INDEPENDENT_CONTENT_READBACK",
+      "reviewedHead": "b14568f90bd8c8d166f81517382ca2e1ba1691ee",
+      "reference": "https://github.com/FedorMilovanov/bible-bot/pull/204#issuecomment-7532609955",
+      "cards": 6
+    },
     "rawAuthoringBankGitBlobSha": "7a02ccdef4f1089e66a9df263bca683f2b1f0d51",
     "authoringDeltaGitBlobSha": "da0fdd725a8ad4e02c710561d06f745b776b4a2e",
     "canonicalProjectionGitBlobSha": "dc5cb6a44d166c13b1870fc27e472612756ba434",

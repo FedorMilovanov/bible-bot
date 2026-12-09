@@ -24,8 +24,54 @@ RANKING_DISPOSITION = "HOLD_NO_COMPETITIVE_AUTHORITY"
 
 # Historical reviews apply only to unchanged claims/cards. The six Wave 3o
 # cards require a real independent review of their exact new content and claim.
-# An independent reviewer records the review receipt here, never the author.
-WAVE3O_INDEPENDENT_RECEIPTS: dict[str, dict[str, str]] = {}
+# A real independent review may be transcribed here by the integrator.
+# Transcribed from the independent SUPER MAX GLOBAL W27 receipt, not self-review.
+WAVE3O_FIRST_REVIEW_REF = "https://github.com/FedorMilovanov/bible-bot/pull/204#issuecomment-7532609955"
+WAVE3O_FIRST_REVIEWED_HEAD = "b14568f90bd8c8d166f81517382ca2e1ba1691ee"
+WAVE3O_INDEPENDENT_RECEIPTS: dict[str, dict[str, str]] = {
+    "w3q_054": {
+        "card_digest": "21b890ac0c8f367163d9f7e04ad6502545727564524a204f2fde5edb163e57c4",
+        "claim_digest": "4d581f47f67321c4bc4bf65684969a0a8cb5252df03fc88ee78f943834bbbfb9",
+        "independent_review_ref": WAVE3O_FIRST_REVIEW_REF,
+        "reviewed_head": WAVE3O_FIRST_REVIEWED_HEAD,
+        "status": "PASS_INDEPENDENT_CONTENT_READBACK",
+    },
+    "w3q_063": {
+        "card_digest": "626e7a5274017d471d3ec0ff31878a61a5b1a93b40cfdcf1c557e8dfadc37536",
+        "claim_digest": "a6e69a32f74bd6a684957a124a14dcfc7b78f4dcbd2ddb5aa37a23478d328e86",
+        "independent_review_ref": WAVE3O_FIRST_REVIEW_REF,
+        "reviewed_head": WAVE3O_FIRST_REVIEWED_HEAD,
+        "status": "PASS_INDEPENDENT_CONTENT_READBACK",
+    },
+    "w3q_065": {
+        "card_digest": "54454e0bd31d5a2b79a691787e4e7da1aba20ae1760cea5671bf3ad316408429",
+        "claim_digest": "038d7af84b06ac10b73153670e1888ba89a3c5ad600729edf6a983bc90189449",
+        "independent_review_ref": WAVE3O_FIRST_REVIEW_REF,
+        "reviewed_head": WAVE3O_FIRST_REVIEWED_HEAD,
+        "status": "PASS_INDEPENDENT_CONTENT_READBACK",
+    },
+    "w3q_080": {
+        "card_digest": "9a9a314770931cc8c8f12daf199599224c896cc3f28c53a41be4a52128d4b22e",
+        "claim_digest": "b7c016831b895f20a20443cb3a1588b49195dd531c1cafe4562bae17dc2805b0",
+        "independent_review_ref": WAVE3O_FIRST_REVIEW_REF,
+        "reviewed_head": WAVE3O_FIRST_REVIEWED_HEAD,
+        "status": "PASS_INDEPENDENT_CONTENT_READBACK",
+    },
+    "w3q_111": {
+        "card_digest": "40ccf2676b7b6e4a364172ad92fb34a7d59d1f07374174f9daf4c5f539a88bb9",
+        "claim_digest": "a010441e9d92dc5a20c994df56d2ef5ca205608ce3aefdee04f24404ca0b2730",
+        "independent_review_ref": WAVE3O_FIRST_REVIEW_REF,
+        "reviewed_head": WAVE3O_FIRST_REVIEWED_HEAD,
+        "status": "PASS_INDEPENDENT_CONTENT_READBACK",
+    },
+    "w3q_112": {
+        "card_digest": "7f0a526b8444039a8069811b3080b3d6cbbc3912063c2171df57d1e565a91136",
+        "claim_digest": "cffa296be79e9f97753a91912641a1ac8db6b953945296adeed055ffe056d584",
+        "independent_review_ref": WAVE3O_FIRST_REVIEW_REF,
+        "reviewed_head": WAVE3O_FIRST_REVIEWED_HEAD,
+        "status": "PASS_INDEPENDENT_CONTENT_READBACK",
+    },
+}
 WAVE3O_PENDING = "PENDING_INDEPENDENT_PRODUCT_READBACK"
 
 
@@ -37,7 +83,8 @@ def wave3o_review_admitted(card: dict) -> bool:
     return (
         receipt.get("card_digest") == card_digest(card)
         and receipt.get("claim_digest") == AUTHORING_DELTA[cid][1]
-        and bool(receipt.get("independent_review_ref"))
+        and receipt.get("independent_review_ref") == WAVE3O_FIRST_REVIEW_REF
+        and receipt.get("reviewed_head") == WAVE3O_FIRST_REVIEWED_HEAD
         and receipt.get("status") == "PASS_INDEPENDENT_CONTENT_READBACK"
     )
 
