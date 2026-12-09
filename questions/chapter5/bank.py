@@ -1,19 +1,20 @@
 """Canonical Chapter-5 release bank.
 
 ``bank_raw`` preserves the exact Agent-3 authoring output. This module performs
-one release-only metadata narrowing step: each product card's source list is
-reduced to the exact source IDs owned by its final Agent-1 Research claim, in
-canonical claim-edge order. The projection may never add evidence that Agent 3
-did not already cite and may never change wording, answers, or claim metadata.
+the explicit, preimage-bound Wave 3o authoring delta followed by a narrowing
+step. The projection may never add evidence absent from the versioned authoring
+input. The historical Agent-3 artifact is unchanged; independent product
+review remains a separate release admission boundary.
 """
 from __future__ import annotations
 
-from copy import deepcopy
-
 from ..research_handoff_v2 import CHAPTER5_RESEARCH_HANDOFF_V2
+from .authoring_wave3o import apply_authoring_delta
 from .bank_raw import CHAPTER5_STAGING_QUESTIONS as _AGENT3_STAGING_QUESTIONS
 
-CHAPTER5_STAGING_QUESTIONS = deepcopy(_AGENT3_STAGING_QUESTIONS)
+CHAPTER5_STAGING_QUESTIONS = apply_authoring_delta(
+    _AGENT3_STAGING_QUESTIONS, CHAPTER5_RESEARCH_HANDOFF_V2
+)
 SOURCE_ALIGNMENT_REMOVALS: dict[str, tuple[str, ...]] = {}
 
 for _card in CHAPTER5_STAGING_QUESTIONS:
@@ -21,16 +22,16 @@ for _card in CHAPTER5_STAGING_QUESTIONS:
     _research = CHAPTER5_RESEARCH_HANDOFF_V2.get(_candidate_id)
     if _research is None:
         raise ValueError(f"Chapter-5 card has no final Research claim: {_candidate_id}")
-    _agent3_sources = tuple(str(source_id) for source_id in _card["sources"])
+    _authored_sources = tuple(str(source_id) for source_id in _card["sources"])
     _canonical_sources = tuple(str(source_id) for source_id in _research["source_ids"])
-    if not set(_canonical_sources).issubset(_agent3_sources):
-        missing = sorted(set(_canonical_sources) - set(_agent3_sources))
+    if not set(_canonical_sources).issubset(_authored_sources):
+        missing = sorted(set(_canonical_sources) - set(_authored_sources))
         raise ValueError(
             f"Chapter-5 release projection would add unreviewed evidence for "
             f"{_candidate_id}: {missing}"
         )
     _removed = tuple(
-        source_id for source_id in _agent3_sources if source_id not in _canonical_sources
+        source_id for source_id in _authored_sources if source_id not in _canonical_sources
     )
     if _removed:
         SOURCE_ALIGNMENT_REMOVALS[_candidate_id] = _removed

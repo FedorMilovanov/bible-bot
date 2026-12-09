@@ -14,10 +14,11 @@ import json
 import tarfile
 from pathlib import Path
 
-EXPECTED_RESEARCH_RELEASE_SHA = "8d6e5bc3f303d0a6a2d1a15969e042907f3387db"
-EXPECTED_RESEARCH_AUTHORITY_SHA = "0142430af8ba80f28e0fd9cde669d32611a1d2af"
-EXPECTED_AUTHORITY_DIGEST = "1f444991ecc2f180abdbe0f459148ba8dbf0a5045b1d8888e462683c78366c7d"
+EXPECTED_RESEARCH_RELEASE_SHA = "b9107a756f76c355f56f4af9d434a9517114d8ff"
+EXPECTED_RESEARCH_AUTHORITY_SHA = "7045a31cb0eb420b89757536edd3653a865e2335"
+EXPECTED_AUTHORITY_DIGEST = "5b782b6139f13fc0a0d23ea57ded56dc1a310d9b497ae471cdb7d01c3a941d14"
 EXPECTED_SCHEMA_VERSION = 2
+EXPECTED_DECODED_BUNDLE_SHA256 = "278259793e4968029fdccb2ce9e85b7da5975c401ce628fed9a8e444482d0c13"
 
 
 def _sha256(data: bytes) -> str:
@@ -70,6 +71,10 @@ def reconstruct(research_root: Path, output_dir: Path) -> dict:
         chunks.append(text)
 
     packed = base64.b64decode("".join(chunks), validate=True)
+    if current.get("decoded_bundle_sha256") != EXPECTED_DECODED_BUNDLE_SHA256:
+        raise SystemExit("Research CURRENT_RELEASE bundle SHA drift")
+    if _sha256(packed) != EXPECTED_DECODED_BUNDLE_SHA256:
+        raise SystemExit("pinned decoded bundle SHA drift")
     if _sha256(packed) != index.get("decoded_bundle_sha256"):
         raise SystemExit("decoded bundle SHA mismatch")
 

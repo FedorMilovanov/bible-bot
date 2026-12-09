@@ -3,8 +3,9 @@
 
 This tool intentionally avoids importing ``questions``. The root package is a
 production fail-closed boundary. Chapter-5 diagnostics read the exact Agent-3 raw
-bank and verify that the canonical release projection only removes redundant
-source identities; it may never add evidence that Agent 3 did not review.
+bank plus the explicit preimage-bound Wave 3o authoring delta and verify that
+the release projection only removes redundant source identities. Independent
+product review is a separate release gate; this audit does not confer it.
 """
 from __future__ import annotations
 
@@ -93,6 +94,45 @@ def _vendored_claims() -> tuple[dict, dict[str, dict]]:
     )
     payload = json.loads(raw.decode("utf-8"))
     return payload, {str(row["candidate_id"]): row for row in payload["claims"]}
+
+
+def _validate_vendored_projection(
+    expanded: Path, vendored: dict[str, dict], rows: dict[str, dict]
+) -> None:
+    if set(vendored) != set(rows) or len(rows) != 144:
+        raise SystemExit("vendored Research candidate set drift")
+    edge_rows = json.loads((expanded / "claim-source-edge-ids.json").read_text(
+        encoding="utf-8"
+    ))["records"]
+    edges = {
+        (r["candidate_id"], r["source_id"]): r["claim_inspection_edge_id"]
+        for r in edge_rows
+    }
+    if len(edges) != len(edge_rows):
+        raise SystemExit("duplicate Research claim/source edge")
+    prototypes: dict[str, list[dict]] = {}
+    for r in json.loads((expanded / "prototype-audit.json").read_text(
+        encoding="utf-8"
+    ))["records"]:
+        prototypes.setdefault(r["candidate_id"], []).append({
+            k: r[k] for k in ("prototype_id", "classification", "prototype_disposition")
+        })
+    for cid, v in vendored.items():
+        row = rows[cid]
+        if any(v[k] != row[k] for k in (
+            "effective_claim_digest", "claim_type", "confidence", "position",
+            "effective_status", "source_ids",
+        )):
+            raise SystemExit(f"vendored Research claim metadata drift: {cid}")
+        if v["competitive_candidate"] != row["effective_competitive_candidate"]:
+            raise SystemExit(f"vendored Research ranking drift: {cid}")
+        expected_edges = [edges[(cid, s)] for s in row["source_ids"]]
+        if v["claim_inspection_edge_ids"] != expected_edges:
+            raise SystemExit(f"vendored Research source-edge drift: {cid}")
+        if sorted(v["prototypes"], key=lambda r: r["prototype_id"]) != sorted(
+            prototypes.get(cid, []), key=lambda r: r["prototype_id"]
+        ):
+            raise SystemExit(f"vendored Research prototype drift: {cid}")
 
 
 def _load_data_file(path: Path, variable: str) -> list[dict]:
@@ -213,7 +253,7 @@ def _audit_ch5(
         canonical_sources = tuple(str(source_id) for source_id in research["source_ids"])
         missing_from_raw = sorted(set(canonical_sources) - set(raw_sources))
         if missing_from_raw:
-            reasons.append("FINAL_RESEARCH_SOURCE_NOT_REVIEWED_BY_AGENT3")
+            reasons.append("FINAL_RESEARCH_SOURCE_NOT_IN_VERSIONED_AUTHORING")
         removed = tuple(source_id for source_id in raw_sources if source_id not in canonical_sources)
         if removed:
             narrowing = {
@@ -251,10 +291,12 @@ def main() -> None:
     ch4_rows = _canonical_rows(expanded, 4)
     ch5_rows = _canonical_rows(expanded, 5)
     header, vendored = _vendored_claims()
-    if header.get("research_authority_sha") != "0142430af8ba80f28e0fd9cde669d32611a1d2af":
+    if header.get("research_authority_sha") != "7045a31cb0eb420b89757536edd3653a865e2335":
         raise SystemExit("vendored Research authority SHA drift")
-    if header.get("authority_digest_sha256") != "1f444991ecc2f180abdbe0f459148ba8dbf0a5045b1d8888e462683c78366c7d":
+    if header.get("authority_digest_sha256") != "5b782b6139f13fc0a0d23ea57ded56dc1a310d9b497ae471cdb7d01c3a941d14":
         raise SystemExit("vendored Research authority digest drift")
+
+    _validate_vendored_projection(expanded, vendored, {**ch4_rows, **ch5_rows})
 
     ch4_cards = _load_data_file(
         ROOT / "questions" / "chapter4" / "authoring.py", "CHAPTER4_STAGING_QUESTIONS"
@@ -262,6 +304,8 @@ def main() -> None:
     ch5_cards = _load_data_file(
         ROOT / "questions" / "chapter5" / "bank_raw.py", "CHAPTER5_STAGING_QUESTIONS"
     )
+    authoring = runpy.run_path(str(ROOT / "questions" / "chapter5" / "authoring_wave3o.py"))
+    ch5_cards = authoring["apply_authoring_delta"](ch5_cards, vendored)
     ch4_mapping = _chapter4_rows()
 
     findings: list[dict] = []

@@ -163,6 +163,41 @@ SOURCE_CATALOG = {
         "official_ecm_method_and_edition_authority", "official_method_pages_inspected",
         "Supports ECM/CBGM edition context; not a passage-specific apparatus substitute.",
     ),
+    'w3o_ellicott_1p5_13': _source(
+        "Ellicott's Commentary for English Readers, 1 Peter 5:13",
+        "https://www.bibliaplus.org/en/commentaries/66/ellicotts-commentary-on-the-whole-bible/1-peter/5/13",
+        "historical_commentary_reception_witness",
+        "exact_verse_commentary_That_is_at_Babylon_three_locations_inspected",
+        "w3q_080: historical commentary explicitly enumerates Egyptian Babylon, eastern literal Babylon and Rome and weights them unequally. Witness to reception history only; its polemical and probability judgments are not present-day consensus.",
+    ),
+    'w3o_gty_1p5_1_4': _source(
+        "John MacArthur, Shepherding the Flock, Part 2 (60-47)",
+        "https://www.gty.org/sermons/print/60-47/shepherding-the-flock-part-2",
+        "project_exposition_passage_level",
+        "full_web_transcript_relevant_1Peter_5_3_4_paragraphs_inspected_2026_12_07",
+        "w3q_054 and 112: opposition to oppressive leadership and greed; future reward motivates fidelity to the Chief Shepherd. MacArthur's eternal-glory identification is attributed, not made a mandatory reading. Transcript only, no audio claim.",
+    ),
+    'w3o_net_1p5_13': _source(
+        "NET Bible, 1 Peter 5:13 study note 2",
+        "https://classic.net.bible.org/verse.php?book=1Pe&chapter=5&tab=commentaries&theme=false&verse=13",
+        "translation_note_historical_control",
+        "exact_NET_1Peter_5_13_study_note_2_inspected",
+        "w3q_080: modern translation note prefers Rome over Mesopotamian Babylon, with reasons. Does not enumerate Egypt or prove universal consensus.",
+    ),
+    'w3o_piper_1p5_6_7': _source(
+        "John Piper, Anxieties: To Be Cast Not Carried (1 Peter 5:1-11)",
+        "https://www.desiringgod.org/messages/anxieties-to-be-cast-not-carried",
+        "project_exposition_passage_level",
+        "full_web_transcript_Why_Does_Humility_Create_Anxiety_and_Casting_Your_Anxiety_sections_inspected",
+        "w3q_063: humility includes acknowledging weakness and requesting help; Peter connects this humility to entrusting worries to God. No promise of immediate symptom relief and no medical advice.",
+    ),
+    'w3o_welch_fearful_2016': _source(
+        "Ed Welch, For the Fearful and Anxious (2016)",
+        "https://www.ccef.org/fearful-and-anxious/",
+        "evangelical_pastoral_counseling_application",
+        "full_web_article_1Peter_5_6_7_and_When_You_Want_Hope_and_Long_Term_Direction_inspected",
+        "w3q_063: anxiety can coexist with faith; prayer, requesting prayer, learning from others and sharing with friends are compatible with trusting God. Pastoral application, not clinical advice or diagnosis.",
+    ),
 }
 
 __all__ = ["SOURCE_CATALOG"]

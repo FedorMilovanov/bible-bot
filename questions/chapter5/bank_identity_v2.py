@@ -5,7 +5,8 @@ import hashlib
 from pathlib import Path
 
 AGENT3_RAW_BANK_GIT_BLOB_SHA = "7a02ccdef4f1089e66a9df263bca683f2b1f0d51"
-CANONICAL_RELEASE_BANK_GIT_BLOB_SHA = "364c76b853271148a5018a3edb342034685edc9b"
+CANONICAL_RELEASE_BANK_GIT_BLOB_SHA = "dc5cb6a44d166c13b1870fc27e472612756ba434"
+WAVE3O_AUTHORING_DELTA_GIT_BLOB_SHA = "da0fdd725a8ad4e02c710561d06f745b776b4a2e"
 # Backward-compatible name now identifies the actual canonical runtime surface.
 PRODUCT_BANK_GIT_BLOB_SHA = CANONICAL_RELEASE_BANK_GIT_BLOB_SHA
 
@@ -43,6 +44,9 @@ def validate_product_bank_identity() -> None:
             "Chapter-5 Agent3 raw bank changed during release integration: "
             f"actual={actual_raw}, expected={AGENT3_RAW_BANK_GIT_BLOB_SHA}"
         )
+    actual_delta = _git_blob_sha(Path(__file__).with_name("authoring_wave3o.py"))
+    if actual_delta != WAVE3O_AUTHORING_DELTA_GIT_BLOB_SHA:
+        raise ValueError("Chapter-5 Wave 3o authoring delta changed without explicit review repin")
     actual_release = current_product_bank_git_blob_sha()
     if actual_release != CANONICAL_RELEASE_BANK_GIT_BLOB_SHA:
         raise ValueError(

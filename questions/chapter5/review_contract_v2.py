@@ -14,12 +14,79 @@ from ..research_release_authority import (
     RESEARCH_AUTHORITY_SHA,
     RESEARCH_REPOSITORY,
 )
+from .authoring_wave3o import AUTHORING_DELTA, card_digest
 from .bank import CHAPTER5_STAGING_QUESTIONS
 from .sources import SOURCE_CATALOG
 
 RESEARCH_AUTHORITY_DIGEST = RESEARCH_AUTHORITY_DIGEST_SHA256
 OWNING_LANE = "CANONICAL_AGENT1_V2_EDGE_ID"
 RANKING_DISPOSITION = "HOLD_NO_COMPETITIVE_AUTHORITY"
+
+# Historical reviews apply only to unchanged claims/cards. The six Wave 3o
+# cards require a real independent review of their exact new content and claim.
+# A real independent review may be transcribed here by the integrator.
+# Transcribed from the independent SUPER MAX GLOBAL W27 receipt, not self-review.
+WAVE3O_FIRST_REVIEW_REF = "https://github.com/FedorMilovanov/bible-bot/pull/204#issuecomment-7532609955"
+WAVE3O_FIRST_REVIEWED_HEAD = "b14568f90bd8c8d166f81517382ca2e1ba1691ee"
+WAVE3O_INDEPENDENT_RECEIPTS: dict[str, dict[str, str]] = {
+    "w3q_054": {
+        "card_digest": "21b890ac0c8f367163d9f7e04ad6502545727564524a204f2fde5edb163e57c4",
+        "claim_digest": "4d581f47f67321c4bc4bf65684969a0a8cb5252df03fc88ee78f943834bbbfb9",
+        "independent_review_ref": WAVE3O_FIRST_REVIEW_REF,
+        "reviewed_head": WAVE3O_FIRST_REVIEWED_HEAD,
+        "status": "PASS_INDEPENDENT_CONTENT_READBACK",
+    },
+    "w3q_063": {
+        "card_digest": "626e7a5274017d471d3ec0ff31878a61a5b1a93b40cfdcf1c557e8dfadc37536",
+        "claim_digest": "a6e69a32f74bd6a684957a124a14dcfc7b78f4dcbd2ddb5aa37a23478d328e86",
+        "independent_review_ref": WAVE3O_FIRST_REVIEW_REF,
+        "reviewed_head": WAVE3O_FIRST_REVIEWED_HEAD,
+        "status": "PASS_INDEPENDENT_CONTENT_READBACK",
+    },
+    "w3q_065": {
+        "card_digest": "54454e0bd31d5a2b79a691787e4e7da1aba20ae1760cea5671bf3ad316408429",
+        "claim_digest": "038d7af84b06ac10b73153670e1888ba89a3c5ad600729edf6a983bc90189449",
+        "independent_review_ref": WAVE3O_FIRST_REVIEW_REF,
+        "reviewed_head": WAVE3O_FIRST_REVIEWED_HEAD,
+        "status": "PASS_INDEPENDENT_CONTENT_READBACK",
+    },
+    "w3q_080": {
+        "card_digest": "9a9a314770931cc8c8f12daf199599224c896cc3f28c53a41be4a52128d4b22e",
+        "claim_digest": "b7c016831b895f20a20443cb3a1588b49195dd531c1cafe4562bae17dc2805b0",
+        "independent_review_ref": WAVE3O_FIRST_REVIEW_REF,
+        "reviewed_head": WAVE3O_FIRST_REVIEWED_HEAD,
+        "status": "PASS_INDEPENDENT_CONTENT_READBACK",
+    },
+    "w3q_111": {
+        "card_digest": "40ccf2676b7b6e4a364172ad92fb34a7d59d1f07374174f9daf4c5f539a88bb9",
+        "claim_digest": "a010441e9d92dc5a20c994df56d2ef5ca205608ce3aefdee04f24404ca0b2730",
+        "independent_review_ref": WAVE3O_FIRST_REVIEW_REF,
+        "reviewed_head": WAVE3O_FIRST_REVIEWED_HEAD,
+        "status": "PASS_INDEPENDENT_CONTENT_READBACK",
+    },
+    "w3q_112": {
+        "card_digest": "7f0a526b8444039a8069811b3080b3d6cbbc3912063c2171df57d1e565a91136",
+        "claim_digest": "cffa296be79e9f97753a91912641a1ac8db6b953945296adeed055ffe056d584",
+        "independent_review_ref": WAVE3O_FIRST_REVIEW_REF,
+        "reviewed_head": WAVE3O_FIRST_REVIEWED_HEAD,
+        "status": "PASS_INDEPENDENT_CONTENT_READBACK",
+    },
+}
+WAVE3O_PENDING = "PENDING_INDEPENDENT_PRODUCT_READBACK"
+
+
+def wave3o_review_admitted(card: dict) -> bool:
+    cid = str(card["research_candidate_id"])
+    if cid not in AUTHORING_DELTA:
+        return True
+    receipt = WAVE3O_INDEPENDENT_RECEIPTS.get(cid, {})
+    return (
+        receipt.get("card_digest") == card_digest(card)
+        and receipt.get("claim_digest") == AUTHORING_DELTA[cid][1]
+        and receipt.get("independent_review_ref") == WAVE3O_FIRST_REVIEW_REF
+        and receipt.get("reviewed_head") == WAVE3O_FIRST_REVIEWED_HEAD
+        and receipt.get("status") == "PASS_INDEPENDENT_CONTENT_READBACK"
+    )
 
 CHAPTER5_CANDIDATE_IDS = tuple(CHAPTER5_RESEARCH_HANDOFF_V2)
 HISTORICAL_HOLD_IDS = frozenset({"w3q_050", "w3q_051", "w3q_075"})
@@ -29,6 +96,7 @@ TEXTUAL_UNIT = {
     "w3q_051": "1Pet5:2:kata-theon",
     "w3q_068": "1Pet5:10:four-forms-sblgnt",
     "w3q_075": "1Pet5:12:stete-hestekate",
+    "w3q_111": "1Pet5:12:stete-hestekate",
     "w3q_125": "1Pet5:2:complex-secondary-apparatus",
     "w3q_126": "1Pet5:10:four-forms-variants",
     "w3q_127": "1Pet5:12:stete-hestekate",
@@ -126,6 +194,8 @@ def _review_record(card: dict) -> dict:
     candidate_id = str(card["research_candidate_id"])
     research = CHAPTER5_RESEARCH_HANDOFF_V2[candidate_id]
     source_subset = tuple(str(source_id) for source_id in card["sources"])
+    admitted = wave3o_review_admitted(card)
+    readback = "PASS" if admitted else WAVE3O_PENDING
     prototype_id = _prototype_for_candidate(candidate_id)
     prototype_row = PROTOTYPE_AUDIT_RECORDS.get(prototype_id or "")
     rewrite_required = bool(
@@ -149,7 +219,7 @@ def _review_record(card: dict) -> dict:
         "claim_inspection_edge_ids": tuple(edge["edge_id"] for edge in edge_records),
         "claim_source_edges": edge_records,
         "source_subset": source_subset,
-        "safe_phrasing_review": "PASS_INDEPENDENT_CONTENT_READBACK",
+        "safe_phrasing_review": "PASS_INDEPENDENT_CONTENT_READBACK" if admitted else WAVE3O_PENDING,
         "blacklist_review": "PASS_AUTHORITATIVE_SURFACE",
         "claimed_type": str(card["claim_type"]),
         "claimed_confidence": str(card["confidence"]),
@@ -165,17 +235,18 @@ def _review_record(card: dict) -> dict:
             if prototype_row else "NO_RESEARCH_PROTOTYPE_FOR_CLAIM"
         ),
         "product_rewrite_disposition": (
-            "INDEPENDENT_PRODUCT_REWRITE_ACCEPTED"
-            if rewrite_required else "PRODUCT_CARD_REVIEWED_INDEPENDENTLY"
+            ("INDEPENDENT_PRODUCT_REWRITE_ACCEPTED"
+             if rewrite_required else "PRODUCT_CARD_REVIEWED_INDEPENDENTLY")
+            if admitted else WAVE3O_PENDING
         ),
         "content_readback": {
-            "question_matches_claim": "PASS",
-            "correct_not_stronger_than_evidence": "PASS",
-            "wrong_options_do_not_create_false_authority": "PASS",
-            "fake_consensus_absent": "PASS",
-            "universal_manuscript_claim_absent": "PASS",
-            "project_label_preserved": "PASS",
-            "history_not_inferred_from_text_form_alone": "PASS",
+            "question_matches_claim": readback,
+            "correct_not_stronger_than_evidence": readback,
+            "wrong_options_do_not_create_false_authority": readback,
+            "fake_consensus_absent": readback,
+            "universal_manuscript_claim_absent": readback,
+            "project_label_preserved": readback,
+            "history_not_inferred_from_text_form_alone": readback,
         },
     }
 
@@ -283,8 +354,15 @@ def validate_product_review(card: dict, review: dict) -> None:
     expected_edges = tuple(_edge_id(candidate_id, source_id) for source_id in sources)
     if tuple(review.get("claim_inspection_edge_ids", ())) != expected_edges:
         raise ValueError("fake or stale canonical claim/source inspection edge")
-    edge_records = tuple(review.get("claim_source_edges", ()))
-    if tuple(edge.get("edge_id") for edge in edge_records) != expected_edges:
+    expected_edge_records = tuple({
+        "edge_id": edge_id,
+        "candidate_id": candidate_id,
+        "source_id": source_id,
+        "textual_unit": TEXTUAL_UNIT.get(candidate_id, f"claim:{candidate_id}"),
+        "owner_lane": OWNING_LANE,
+    } for source_id, edge_id in zip(sources, expected_edges, strict=True))
+    edge_records = review.get("claim_source_edges")
+    if not isinstance(edge_records, (tuple, list)) or tuple(edge_records) != expected_edge_records:
         raise ValueError("claim/source edge record mismatch")
 
     _validate_claim_metadata(card, research)
@@ -310,12 +388,13 @@ def validate_product_review(card: dict, review: dict) -> None:
         raise ValueError("Chapter-5 option surfaces must be four unique normalized strings")
 
     _validate_safe_authoritative_surface(card)
+    if not wave3o_review_admitted(card):
+        raise ValueError(f"{WAVE3O_PENDING}: {candidate_id}")
     if review.get("safe_phrasing_review") != "PASS_INDEPENDENT_CONTENT_READBACK":
         raise ValueError("safe-phrasing review missing")
     if review.get("blacklist_review") != "PASS_AUTHORITATIVE_SURFACE":
         raise ValueError("blacklist review missing")
 
-    prototype_id = review.get("prototype_id")
     classification = review.get("prototype_classification")
     if classification in {"REJECT_AS_PRODUCT_TEMPLATE", "NEEDS_REWRITE"}:
         if review.get("prototype_publication_authority") is not False:
@@ -360,10 +439,21 @@ def validate_full_bank() -> None:
 
 
 __all__ = [
-    "CHAPTER5_CANDIDATE_IDS", "HISTORICAL_HOLD_IDS", "NEEDS_REWRITE_PROTOTYPES",
-    "OWNING_LANE", "PRODUCT_REVIEW_RECORDS", "PROTOTYPE_AUDIT_RECORDS",
-    "REJECTED_PROTOTYPES", "RESEARCH_AUTHORITY_DIGEST", "RESEARCH_AUTHORITY_SHA",
-    "RANKING_DISPOSITION", "TEXTUAL_UNIT", "claim_digest", "claim_locator",
-    "expected_correct_position", "trace_product_card", "validate_full_bank",
+    "CHAPTER5_CANDIDATE_IDS",
+    "HISTORICAL_HOLD_IDS",
+    "NEEDS_REWRITE_PROTOTYPES",
+    "OWNING_LANE",
+    "PRODUCT_REVIEW_RECORDS",
+    "PROTOTYPE_AUDIT_RECORDS",
+    "RANKING_DISPOSITION",
+    "REJECTED_PROTOTYPES",
+    "RESEARCH_AUTHORITY_DIGEST",
+    "RESEARCH_AUTHORITY_SHA",
+    "TEXTUAL_UNIT",
+    "claim_digest",
+    "claim_locator",
+    "expected_correct_position",
+    "trace_product_card",
+    "validate_full_bank",
     "validate_product_review",
 ]
