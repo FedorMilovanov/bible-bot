@@ -326,3 +326,28 @@ def test_wave3o_review_receipt_rejects_modified_card():
     card = deepcopy(_card("w3q_111"))
     card["explanation"] += " changed"
     assert not contract.wave3o_review_admitted(card)
+
+
+@pytest.mark.parametrize(
+    ("field", "replacement"),
+    [
+        ("source_id", "unrelated_source"),
+        ("candidate_id", "w3q_063"),
+        ("owner_lane", "UNRELATED_LANE"),
+        ("textual_unit", "1Pet5:12:stete-hestekate"),
+    ],
+)
+def test_mutation_rejects_edge_metadata_drift_even_with_correct_edge_id(field, replacement):
+    card = _card("w3q_054")
+    review = deepcopy(_review("w3q_054"))
+    review["claim_source_edges"][0][field] = replacement
+    with pytest.raises(ValueError, match="claim/source edge record mismatch"):
+        contract.validate_product_review(card, review)
+
+
+def test_mutation_rejects_malformed_edge_record():
+    card = _card("w3q_054")
+    review = deepcopy(_review("w3q_054"))
+    review["claim_source_edges"] = None
+    with pytest.raises(ValueError, match="claim/source edge record mismatch"):
+        contract.validate_product_review(card, review)

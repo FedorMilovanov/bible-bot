@@ -354,8 +354,15 @@ def validate_product_review(card: dict, review: dict) -> None:
     expected_edges = tuple(_edge_id(candidate_id, source_id) for source_id in sources)
     if tuple(review.get("claim_inspection_edge_ids", ())) != expected_edges:
         raise ValueError("fake or stale canonical claim/source inspection edge")
-    edge_records = tuple(review.get("claim_source_edges", ()))
-    if tuple(edge.get("edge_id") for edge in edge_records) != expected_edges:
+    expected_edge_records = tuple({
+        "edge_id": edge_id,
+        "candidate_id": candidate_id,
+        "source_id": source_id,
+        "textual_unit": TEXTUAL_UNIT.get(candidate_id, f"claim:{candidate_id}"),
+        "owner_lane": OWNING_LANE,
+    } for source_id, edge_id in zip(sources, expected_edges, strict=True))
+    edge_records = review.get("claim_source_edges")
+    if not isinstance(edge_records, (tuple, list)) or tuple(edge_records) != expected_edge_records:
         raise ValueError("claim/source edge record mismatch")
 
     _validate_claim_metadata(card, research)
