@@ -1,4 +1,3 @@
-# ruff: noqa: RUF001
 """Browser smoke of the actual CI production image, using only local test data.
 
 This is anonymous browser evidence, not Telegram WebView/provider acceptance.
