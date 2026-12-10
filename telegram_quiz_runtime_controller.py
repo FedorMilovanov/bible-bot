@@ -16,8 +16,8 @@ import time
 from typing import Any, TypeVar
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, ReplyKeyboardRemove, Update
-from telegram.helpers import escape_markdown
 from telegram.ext import ConversationHandler
+from telegram.helpers import escape_markdown
 
 from achievement_catalog import ACHIEVEMENTS
 from config import (
