@@ -124,3 +124,37 @@ def test_attribution_persistence_failure_does_not_break_signed_context(
     assert body["source"] == "site_app"
     assert body["destination"] == "home"
     assert body["attribution_persisted"] is False
+
+
+def test_native_quiz_signed_launch_uses_home_and_distinct_source(monkeypatch):
+    token = "123456:TEST_TOKEN"
+    monkeypatch.setenv("BOT_TOKEN", token)
+    monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.setattr(database, "db", object(), raising=False)
+    events = []
+
+    def record_launch(**kwargs):
+        events.append(kwargs["context"])
+        return True
+
+    monkeypatch.setattr(web_api, "persist_launch_attribution", record_launch)
+    client = web_api.create_app().test_client()
+    response = client.get(
+        "/api/launch-context?source=vk_pin",
+        headers={
+            "X-Telegram-Init-Data": signed_init_data(
+                token, start_param="v1_tg_quiz__home"
+            )
+        },
+    )
+    assert response.status_code == 200
+    assert response.get_json() == {
+        "kind": "v1",
+        "source": "tg_quiz",
+        "destination": "home",
+        "return_context": None,
+        "attribution_persisted": True,
+    }
+    assert len(events) == 1
+    assert events[0].source == "tg_quiz"
+    assert events[0].destination == "home"
