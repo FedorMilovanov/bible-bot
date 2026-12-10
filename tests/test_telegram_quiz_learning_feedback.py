@@ -54,3 +54,26 @@ def test_next_question_callback_rejects_malformed_and_noncanonical_payloads():
     assert quiz._parse_next_question_payload("qn:AAAAAAAAAAAA:-1") is None
     assert quiz._parse_next_question_payload("qn:AAAAAAAAAAAA:01") is None
     assert quiz._parse_next_question_payload("qn:AAAAAAAAAAAA:1:extra") is None
+
+
+def test_timeout_feedback_shows_the_correct_answer_and_scripture_context():
+    text = quiz._answer_feedback_text(
+        {"explanation": "Прочитай контекст стиха.", "verse": "1:7"},
+        is_correct=False,
+        correct_text="Испытание веры",
+        timeout_seconds=10,
+    )
+    assert "Время вышло (10 сек)" in text
+    assert "Испытание веры" in text
+    assert "Прочитай контекст стиха." in text
+    assert "1:7" in text
+
+
+def test_production_registers_attempt_bound_continue_callback():
+    from pathlib import Path
+
+    production = (Path(__file__).resolve().parents[1] / "telegram_production.py").read_text(
+        encoding="utf-8"
+    )
+    assert "quiz.quiz_next_handler" in production
+    assert 'pattern=r"^qn:[A-Za-z0-9_-]{12}:\\d+$"' in production
