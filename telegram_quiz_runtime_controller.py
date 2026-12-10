@@ -608,6 +608,16 @@ def _uses_manual_learning_feedback(data: dict) -> bool:
     return not bool(data.get("is_challenge")) and _time_limit(data) is None
 
 
+def _question_has_learning_note(question: dict) -> bool:
+    """Pause only when the question actually has explanatory content to read."""
+    if not isinstance(question, dict):
+        return False
+    return any(
+        isinstance(question.get(field), str) and question[field].strip()
+        for field in ("explanation", "fun_fact", "verse")
+    )
+
+
 def _cancel_runtime_timer(data: dict) -> None:
     task = data.get("timer_task")
     if task and not task.done():
@@ -977,7 +987,7 @@ async def _handle_inline_answer(update: Update, context, prefix: str):
             and isinstance(questions[outcome.question_index], dict)
             else {}
         )
-        manual_learning = _uses_manual_learning_feedback(data)
+        manual_learning = _uses_manual_learning_feedback(data) and _question_has_learning_note(question)
         feedback = _answer_feedback_text(
             question,
             is_correct=outcome.is_correct,
