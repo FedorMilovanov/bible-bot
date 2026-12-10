@@ -603,6 +603,11 @@ def _time_limit(data: dict) -> int | None:
     return data.get("quiz_time_limit")
 
 
+def _uses_manual_learning_feedback(data: dict) -> bool:
+    """Only untimed learning quizzes pause for an explanation between questions."""
+    return not bool(data.get("is_challenge")) and _time_limit(data) is None
+
+
 def _cancel_runtime_timer(data: dict) -> None:
     task = data.get("timer_task")
     if task and not task.done():
@@ -972,7 +977,7 @@ async def _handle_inline_answer(update: Update, context, prefix: str):
             and isinstance(questions[outcome.question_index], dict)
             else {}
         )
-        manual_learning = not bool(data.get("is_challenge")) and _time_limit(data) is None
+        manual_learning = _uses_manual_learning_feedback(data)
         feedback = _answer_feedback_text(
             question,
             is_correct=outcome.is_correct,
