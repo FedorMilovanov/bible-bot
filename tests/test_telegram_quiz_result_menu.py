@@ -135,6 +135,7 @@ def test_challenge_share_preserves_mode_progress_and_bonus():
         "user_id": 7,
         "level_name": "Challenge",
         "challenge_mode": "random20",
+        "level_key": "random20",
         "challenge_bonus": 15,
     }
 
@@ -146,6 +147,11 @@ def test_challenge_share_preserves_mode_progress_and_bonus():
     assert "80%" in share
     assert "4/5" in share
     assert "+15" in share
+    assert not any(
+        button.callback_data == "level_random20"
+        for row in bot.sent[0]["reply_markup"].inline_keyboard
+        for button in row
+    )
     assert "@ChallengeBot" in share
 
 
