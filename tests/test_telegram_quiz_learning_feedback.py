@@ -42,13 +42,13 @@ def test_competitive_feedback_remains_compact_and_timed_mode_has_no_explanation(
 
 
 def test_next_question_callback_is_bound_to_attempt_and_index():
-    data = {"attempt_id": "attempt-1234567890"}
+    data = {"attempt_id": "attempt-fixture-alpha"}
     payload = quiz._next_question_payload(data, 4)
     parsed = quiz._parse_next_question_payload(payload)
     assert parsed is not None
     token, index = parsed
     assert index == 4
-    assert quiz.callback_matches_session(token, "attempt-1234567890")
+    assert quiz.callback_matches_session(token, "attempt-fixture-alpha")
     assert not quiz.callback_matches_session(token, "another-attempt")
 
 
@@ -174,7 +174,17 @@ def test_continue_handler_rejects_a_stale_feedback_message(monkeypatch):
 
 
 def test_learning_pause_requires_actual_explanation_or_scripture_reference():
+    learning = {"is_challenge": False, "quiz_time_limit": None}
+    timed = {"is_challenge": False, "quiz_time_limit": 15}
+    competitive = {"is_challenge": True, "quiz_time_limit": None}
+
     assert quiz._question_has_learning_note({"explanation": "Контекст ответа."})
     assert quiz._question_has_learning_note({"verse": "1:3"})
     assert not quiz._question_has_learning_note({"question": "Вопрос без пояснения"})
     assert not quiz._question_has_learning_note(None)
+
+    assert quiz._should_pause_for_learning_feedback(learning, {"explanation": "Контекст ответа."})
+    assert quiz._should_pause_for_learning_feedback(learning, {"verse": "1:3"})
+    assert not quiz._should_pause_for_learning_feedback(learning, {"question": "Вопрос без пояснения"})
+    assert not quiz._should_pause_for_learning_feedback(timed, {"explanation": "Контекст ответа."})
+    assert not quiz._should_pause_for_learning_feedback(competitive, {"explanation": "Контекст ответа."})

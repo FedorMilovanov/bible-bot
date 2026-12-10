@@ -617,6 +617,10 @@ def _question_has_learning_note(question: dict) -> bool:
         for field in ("explanation", "fun_fact", "verse")
     )
 
+def _should_pause_for_learning_feedback(data: dict, question: dict) -> bool:
+    """Pause only for untimed learning questions that have content to read."""
+    return _uses_manual_learning_feedback(data) and _question_has_learning_note(question)
+
 
 def _cancel_runtime_timer(data: dict) -> None:
     task = data.get("timer_task")
@@ -987,7 +991,7 @@ async def _handle_inline_answer(update: Update, context, prefix: str):
             and isinstance(questions[outcome.question_index], dict)
             else {}
         )
-        manual_learning = _uses_manual_learning_feedback(data) and _question_has_learning_note(question)
+        manual_learning = _should_pause_for_learning_feedback(data, question)
         feedback = _answer_feedback_text(
             question,
             is_correct=outcome.is_correct,
@@ -1142,7 +1146,7 @@ async def _handle_question_timeout(
             and isinstance(questions[outcome.question_index], dict)
             else {}
         )
-        manual_learning = not bool(data.get("is_challenge")) and _time_limit(data) is None
+        manual_learning = _should_pause_for_learning_feedback(data, question)
         text = _answer_feedback_text(
             question,
             is_correct=False,
