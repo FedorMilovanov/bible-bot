@@ -972,19 +972,19 @@ async def _handle_inline_answer(update: Update, context, prefix: str):
             and isinstance(questions[outcome.question_index], dict)
             else {}
         )
-        competitive = bool(data.get("is_challenge"))
+        manual_learning = not bool(data.get("is_challenge")) and _time_limit(data) is None
         feedback = _answer_feedback_text(
             question,
             is_correct=outcome.is_correct,
             correct_text=outcome.correct_text,
             streak=outcome.current_streak,
-            include_explanation=not competitive,
+            include_explanation=manual_learning,
         )
         delay = FEEDBACK_DELAY_CORRECT if outcome.is_correct else FEEDBACK_DELAY_WRONG
 
         next_markup = None
         wait_for_next = False
-        if not competitive and outcome.current_index < len(questions):
+        if manual_learning and outcome.current_index < len(questions):
             try:
                 payload = _next_question_payload(data, outcome.current_index)
                 next_markup = InlineKeyboardMarkup([[
@@ -1007,7 +1007,7 @@ async def _handle_inline_answer(update: Update, context, prefix: str):
         if wait_for_next and delivered:
             return
         data["awaiting_next_index"] = None
-        if competitive:
+        if not manual_learning:
             await asyncio.sleep(delay)
         await _after_answer(context.bot, user_id, outcome)
 
@@ -1127,17 +1127,17 @@ async def _handle_question_timeout(
             and isinstance(questions[outcome.question_index], dict)
             else {}
         )
-        competitive = bool(data.get("is_challenge"))
+        manual_learning = not bool(data.get("is_challenge")) and _time_limit(data) is None
         text = _answer_feedback_text(
             question,
             is_correct=False,
             correct_text=outcome.correct_text,
             timeout_seconds=timeout_seconds,
-            include_explanation=not competitive,
+            include_explanation=manual_learning,
         )
         next_markup = None
         wait_for_next = False
-        if not competitive and outcome.current_index < len(questions):
+        if manual_learning and outcome.current_index < len(questions):
             try:
                 payload = _next_question_payload(data, outcome.current_index)
                 next_markup = InlineKeyboardMarkup([[
@@ -1155,7 +1155,7 @@ async def _handle_question_timeout(
         if wait_for_next and delivered:
             return
         data["awaiting_next_index"] = None
-        if competitive:
+        if not manual_learning:
             data["quiz_message_id"] = None
             await asyncio.sleep(FEEDBACK_DELAY_WRONG)
         await _after_answer(bot, user_id, outcome)
