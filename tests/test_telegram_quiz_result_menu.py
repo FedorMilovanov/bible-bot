@@ -82,7 +82,9 @@ def test_perfect_result_preserves_callbacks_and_share_projection():
         for row in keyboard
         for button in row
     )
-    assert keyboard[-1][0].callback_data == "start_test"
+    assert any(button.callback_data == "start_test" for row in keyboard for button in row)
+    assert any(button.callback_data == "challenge_menu" for row in keyboard for button in row)
+    assert any(button.callback_data == "battle_menu" for row in keyboard for button in row)
     assert keyboard[-1][1].callback_data == "back_to_main"
 
     share = _share_button(message["reply_markup"]).switch_inline_query
