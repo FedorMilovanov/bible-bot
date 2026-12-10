@@ -66,7 +66,7 @@ async def send_final_results_menu(bot, chat_id: int, data: dict) -> None:
                 )
             ])
 
-    if level_key:
+    if level_key and not data.get("challenge_mode"):
         keyboard.append([
             InlineKeyboardButton(
                 "🔁 Пройти этот тест заново",
@@ -128,12 +128,24 @@ async def send_final_results_menu(bot, chat_id: int, data: dict) -> None:
 
     keyboard.append([
         InlineKeyboardButton(
+            "🎲 Челлендж на 20 вопросов",
+            callback_data="challenge_menu",
+        )
+    ])
+    keyboard.append([
+        InlineKeyboardButton(
+            "⚔️ Вызвать друга на битву",
+            callback_data="battle_menu",
+        )
+    ])
+    keyboard.append([
+        InlineKeyboardButton(
             "📤 Поделиться результатом",
             switch_inline_query=share_text,
         )
     ])
     keyboard.append([
-        InlineKeyboardButton("📚 Выбрать другой тест", callback_data="start_test"),
+        InlineKeyboardButton("🎯 Проверить себя ещё", callback_data="start_test"),
         InlineKeyboardButton("🏠 Меню", callback_data="back_to_main"),
     ])
 
