@@ -348,7 +348,7 @@ def main() -> None:
     app.add_handler(CallbackQueryHandler(retry.retry_errors, pattern="^retry_errors_"))
     app.add_handler(CallbackQueryHandler(challenge.challenge_start, pattern="^challenge_start_"))
     app.add_handler(CallbackQueryHandler(quiz.quiz_inline_answer, pattern=r"^qa:"))
-    app.add_handler(CallbackQueryHandler(quiz.quiz_next_handler, pattern=r"^qn:[A-Za-z0-9_-]{12}:\\d+$"))
+    app.add_handler(CallbackQueryHandler(quiz.quiz_next_handler, pattern=r"^qn:[A-Za-z0-9_-]{12}:\d+$"))
     app.add_handler(CallbackQueryHandler(quiz.challenge_inline_answer, pattern=r"^cha:"))
     app.add_handler(CallbackQueryHandler(quiz.cancel_quiz_handler, pattern="^cancel_quiz$"))
 
