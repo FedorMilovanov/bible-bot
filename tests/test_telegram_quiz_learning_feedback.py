@@ -1,3 +1,6 @@
+import asyncio
+from types import SimpleNamespace
+
 import telegram_quiz_runtime_controller as quiz
 
 
@@ -85,3 +88,86 @@ def test_only_untimed_learning_quizzes_pause_for_explanations():
     assert not quiz._uses_manual_learning_feedback({"is_challenge": False, "quiz_time_limit": 15})
     assert not quiz._uses_manual_learning_feedback({"is_challenge": True, "challenge_time_limit": None})
     assert not quiz._uses_manual_learning_feedback({"is_challenge": True, "challenge_time_limit": 10})
+
+
+def test_continue_handler_advances_only_the_current_feedback_message(monkeypatch):
+    user_id = 314
+    data = {
+        "attempt_id": "attempt-continue-314",
+        "questions": [{}, {}],
+        "current_question": 1,
+        "awaiting_next_index": 1,
+        "quiz_chat_id": 2718,
+        "quiz_message_id": 1618,
+        "is_challenge": False,
+    }
+    payload = quiz._next_question_payload(data, 1)
+    calls = []
+
+    async def answer(*args, **kwargs):
+        calls.append("answered")
+
+    async def send_question(bot, target_user_id):
+        calls.append(("next", bot, target_user_id))
+
+    query = SimpleNamespace(
+        data=payload,
+        from_user=SimpleNamespace(id=user_id),
+        message=SimpleNamespace(chat_id=2718, message_id=1618),
+        answer=answer,
+    )
+    update = SimpleNamespace(callback_query=query)
+    bot = object()
+    context = SimpleNamespace(bot=bot)
+    monkeypatch.setitem(quiz.user_data, user_id, data)
+    monkeypatch.setattr(quiz, "get_user_lock", lambda _user_id: asyncio.Lock())
+    monkeypatch.setattr(quiz, "send_question", send_question)
+
+    try:
+        asyncio.run(quiz.quiz_next_handler(update, context))
+    finally:
+        quiz.user_data.pop(user_id, None)
+
+    assert calls == ["answered", ("next", bot, user_id)]
+    assert data["awaiting_next_index"] is None
+
+
+def test_continue_handler_rejects_a_stale_feedback_message(monkeypatch):
+    user_id = 315
+    data = {
+        "attempt_id": "attempt-continue-315",
+        "questions": [{}, {}],
+        "current_question": 1,
+        "awaiting_next_index": 1,
+        "quiz_chat_id": 2718,
+        "quiz_message_id": 1618,
+        "is_challenge": False,
+    }
+    payload = quiz._next_question_payload(data, 1)
+    calls = []
+
+    async def answer(*args, **kwargs):
+        calls.append("answered")
+
+    async def send_question(bot, target_user_id):
+        calls.append("next")
+
+    query = SimpleNamespace(
+        data=payload,
+        from_user=SimpleNamespace(id=user_id),
+        message=SimpleNamespace(chat_id=2718, message_id=9999),
+        answer=answer,
+    )
+    update = SimpleNamespace(callback_query=query)
+    context = SimpleNamespace(bot=object())
+    monkeypatch.setitem(quiz.user_data, user_id, data)
+    monkeypatch.setattr(quiz, "get_user_lock", lambda _user_id: asyncio.Lock())
+    monkeypatch.setattr(quiz, "send_question", send_question)
+
+    try:
+        asyncio.run(quiz.quiz_next_handler(update, context))
+    finally:
+        quiz.user_data.pop(user_id, None)
+
+    assert calls == ["answered"]
+    assert data["awaiting_next_index"] == 1
