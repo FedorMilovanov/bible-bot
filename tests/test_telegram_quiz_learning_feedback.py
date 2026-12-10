@@ -14,7 +14,7 @@ def test_correct_feedback_includes_question_explanation_and_scripture_reference(
     assert "Верно" in text
     assert "Бог возродил нас воскресением Христа." in text
     assert "1:3" in text
-    assert "🔥×3" in text
+    assert "\U0001F525\u00D73" in text
 
 
 def test_wrong_feedback_explains_the_correct_answer():
