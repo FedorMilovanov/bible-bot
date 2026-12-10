@@ -89,7 +89,7 @@ def test_learning_quiz_continue_callback_is_registered_once():
             ),
             None,
         )
-        if pattern == r"^qn:[A-Za-z0-9_-]{12}:\\d+$":
+        if pattern == r"^qn:[A-Za-z0-9_-]{12}:\d+$":
             handlers.append(callback)
 
     assert len(handlers) == 1
