@@ -171,3 +171,10 @@ def test_continue_handler_rejects_a_stale_feedback_message(monkeypatch):
 
     assert calls == ["answered"]
     assert data["awaiting_next_index"] == 1
+
+
+def test_learning_pause_requires_actual_explanation_or_scripture_reference():
+    assert quiz._question_has_learning_note({"explanation": "Контекст ответа."})
+    assert quiz._question_has_learning_note({"verse": "1:3"})
+    assert not quiz._question_has_learning_note({"question": "Вопрос без пояснения"})
+    assert not quiz._question_has_learning_note(None)
