@@ -25,6 +25,8 @@ async def send_final_results_menu(bot, chat_id: int, data: dict) -> None:
     wrong_count = total - correct_count
     level_key = data.get("level_key", "")
     level_name = data.get("level_name", "Тест")
+    challenge_mode = data.get("challenge_mode")
+    is_challenge = bool(data.get("is_challenge") or challenge_mode)
     percentage = int(correct_count / total * 100) if total > 0 else 0
 
     if percentage >= 90:
@@ -66,7 +68,7 @@ async def send_final_results_menu(bot, chat_id: int, data: dict) -> None:
                 )
             ])
 
-    if level_key and not data.get("challenge_mode"):
+    if level_key and not is_challenge:
         keyboard.append([
             InlineKeyboardButton(
                 "🔁 Пройти этот тест заново",
@@ -97,11 +99,11 @@ async def send_final_results_menu(bot, chat_id: int, data: dict) -> None:
     except Exception:
         bot_username = _FALLBACK_BOT_USERNAME
 
-    challenge_mode = data.get("challenge_mode")
-    if challenge_mode:
+    if is_challenge:
+        mode_key = challenge_mode or level_key
         mode_name = (
             "🎲 Random Challenge"
-            if challenge_mode == "random20"
+            if mode_key == "random20"
             else "💀 Hardcore Challenge"
         )
         share_text = (
