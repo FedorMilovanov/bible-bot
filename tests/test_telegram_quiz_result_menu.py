@@ -134,7 +134,7 @@ def test_challenge_share_preserves_mode_progress_and_bonus():
         "correct_answers": 4,
         "user_id": 7,
         "level_name": "Challenge",
-        "challenge_mode": "random20",
+        "is_challenge": True,
         "level_key": "random20",
         "challenge_bonus": 15,
     }
