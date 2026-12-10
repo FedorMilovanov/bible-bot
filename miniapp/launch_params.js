@@ -20,6 +20,7 @@
     'site_ch5',
     'tg_pin',
     'tg_profile',
+    'tg_quiz',
     'tg_ch1',
     'tg_ch2',
     'tg_ch3',
@@ -66,7 +67,8 @@
 
     const source = payload.slice(0, separatorIndex);
     const destination = payload.slice(separatorIndex + COMPOSITE_SEPARATOR.length);
-    if (!ALLOWED_SOURCES.has(source) || !SAFE_TOKEN.test(destination)) {
+    if (!ALLOWED_SOURCES.has(source) || !SAFE_TOKEN.test(destination) ||
+        (source === 'tg_quiz' && destination !== 'home')) {
       return invalid(value);
     }
 
