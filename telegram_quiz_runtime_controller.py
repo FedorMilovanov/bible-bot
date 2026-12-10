@@ -16,6 +16,7 @@ import time
 from typing import Any, TypeVar
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, ReplyKeyboardRemove, Update
+from telegram.helpers import escape_markdown
 from telegram.ext import ConversationHandler
 
 from achievement_catalog import ACHIEVEMENTS
@@ -36,11 +37,13 @@ from database import (
 from legacy_live_answer import (
     LegacyLiveAnswerStale,
     LegacyLiveStateInvalid,
+    ensure_callback_scope,
     apply_live_answer_once,
     apply_live_timeout_once,
     build_live_answer_callback,
 )
 from legacy_live_finalize import LegacyLiveFinalizationPending, finalize_live_persisted_attempt
+from legacy_callback_protocol import callback_matches_session, session_callback_token
 from legacy_live_question import (
     LegacyLiveQuestionStateInvalid,
     capture_live_question_target,
@@ -790,6 +793,102 @@ async def _after_answer(bot, user_id: int, outcome) -> None:
         await show_results(bot, user_id)
 
 
+def _answer_feedback_text(
+    question: dict,
+    *,
+    is_correct: bool,
+    correct_text: str,
+    streak: int = 0,
+    timeout_seconds: int | None = None,
+    include_explanation: bool = True,
+) -> str:
+    """Build readable answer feedback from the canonical question record."""
+    safe_correct = escape_markdown(str(correct_text), version=1)
+    if timeout_seconds is not None:
+        text = (
+            f"⏱ *Время вышло ({int(timeout_seconds)} сек)*\\n\\n"
+            f"✅ Правильный ответ: *{safe_correct}*"
+        )
+    elif is_correct:
+        suffix = f" 🔥×{streak}" if streak >= 2 else ""
+        text = f"✅ *Верно!*{suffix}\\n\\n_{safe_correct}_"
+    else:
+        text = f"❌ *Неверно*\\n\\n✅ Правильно: *{safe_correct}*"
+
+    if include_explanation and isinstance(question, dict):
+        explanation = question.get("explanation") or question.get("fun_fact")
+        if isinstance(explanation, str) and explanation.strip():
+            text += "\\n\\n💡 *Почему?*\\n" + escape_markdown(explanation.strip(), version=1)
+        verse = question.get("verse")
+        if isinstance(verse, str) and verse.strip():
+            text += "\\n\\n📖 *Место Писания:* " + escape_markdown(verse.strip(), version=1)
+    return text
+
+
+def _next_question_payload(data: dict, question_index: int) -> str:
+    """Bind the Continue button to the exact current logical quiz attempt."""
+    if isinstance(question_index, bool) or not isinstance(question_index, int) or question_index < 0:
+        raise ValueError("question_index must be a non-negative integer")
+    payload = f"qn:{session_callback_token(ensure_callback_scope(data))}:{question_index}"
+    if len(payload.encode("utf-8")) > 64:
+        raise ValueError("next-question callback exceeds Telegram limit")
+    return payload
+
+
+def _parse_next_question_payload(payload: str) -> tuple[str, int] | None:
+    """Parse a compact, attempt-bound Continue callback."""
+    if not isinstance(payload, str) or len(payload.encode("utf-8")) > 64:
+        return None
+    parts = payload.split(":")
+    if len(parts) != 3 or parts[0] != "qn":
+        return None
+    token = parts[1]
+    if len(token) != 12 or any(
+        char not in "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+        for char in token
+    ):
+        return None
+    try:
+        question_index = int(parts[2])
+    except ValueError:
+        return None
+    if question_index < 0 or str(question_index) != parts[2]:
+        return None
+    return token, question_index
+
+
+async def _deliver_answer_feedback(bot, data: dict, text: str, reply_markup=None) -> bool:
+    """Replace the current question with feedback, or send a safe fallback card."""
+    chat_id = data.get("quiz_chat_id")
+    message_id = data.get("quiz_message_id")
+    if not chat_id:
+        return False
+    if message_id:
+        try:
+            await bot.edit_message_text(
+                chat_id=chat_id,
+                message_id=message_id,
+                text=text,
+                parse_mode="Markdown",
+                reply_markup=reply_markup,
+            )
+            return True
+        except Exception as exc:
+            _log_quiz_failure("answer feedback edit failed", exc, level=logging.DEBUG)
+    try:
+        message = await bot.send_message(
+            chat_id=chat_id,
+            text=text,
+            parse_mode="Markdown",
+            reply_markup=reply_markup,
+        )
+        data["quiz_message_id"] = message.message_id
+        return True
+    except Exception as exc:
+        _log_quiz_failure("answer feedback delivery failed", exc)
+        return False
+
+
 async def _handle_inline_answer(update: Update, context, prefix: str):
     query = update.callback_query
     user_id = query.from_user.id
@@ -860,27 +959,51 @@ async def _handle_inline_answer(update: Update, context, prefix: str):
             except Exception as exc:
                 _log_quiz_failure("question analytics failed after durable answer", exc)
 
-        if outcome.is_correct:
-            suffix = f" 🔥×{outcome.current_streak}" if outcome.current_streak >= 2 else ""
-            feedback = f"✅ *Верно!*{suffix}\n\n_{outcome.correct_text}_"
-            delay = FEEDBACK_DELAY_CORRECT
-        else:
-            feedback = f"❌ *Неверно*\n\n✅ Правильно: *{outcome.correct_text}*"
-            delay = FEEDBACK_DELAY_WRONG
+        questions = data.get("questions", [])
+        question = (
+            questions[outcome.question_index]
+            if isinstance(questions, list)
+            and 0 <= outcome.question_index < len(questions)
+            and isinstance(questions[outcome.question_index], dict)
+            else {}
+        )
+        competitive = bool(data.get("is_challenge"))
+        feedback = _answer_feedback_text(
+            question,
+            is_correct=outcome.is_correct,
+            correct_text=outcome.correct_text,
+            streak=outcome.current_streak,
+            include_explanation=not competitive,
+        )
+        delay = FEEDBACK_DELAY_CORRECT if outcome.is_correct else FEEDBACK_DELAY_WRONG
 
-        chat_id = data.get("quiz_chat_id")
-        message_id = data.get("quiz_message_id")
-        if chat_id and message_id:
+        next_markup = None
+        wait_for_next = False
+        if not competitive and outcome.current_index < len(questions):
             try:
-                await context.bot.edit_message_text(
-                    chat_id=chat_id,
-                    message_id=message_id,
-                    text=feedback,
-                    parse_mode="Markdown",
-                )
-            except Exception:
-                pass
-        await asyncio.sleep(delay)
+                payload = _next_question_payload(data, outcome.current_index)
+                next_markup = InlineKeyboardMarkup([[
+                    InlineKeyboardButton("➡️ Следующий вопрос", callback_data=payload)
+                ]])
+                data["awaiting_next_index"] = outcome.current_index
+                wait_for_next = True
+            except (TypeError, ValueError) as exc:
+                data["awaiting_next_index"] = None
+                _log_quiz_failure("next-question callback could not be built", exc)
+        else:
+            data["awaiting_next_index"] = None
+
+        delivered = await _deliver_answer_feedback(
+            context.bot,
+            data,
+            feedback,
+            reply_markup=next_markup,
+        )
+        if wait_for_next and delivered:
+            return
+        data["awaiting_next_index"] = None
+        if competitive:
+            await asyncio.sleep(delay)
         await _after_answer(context.bot, user_id, outcome)
 
 
@@ -890,6 +1013,48 @@ async def quiz_inline_answer(update: Update, context):
 
 async def challenge_inline_answer(update: Update, context):
     await _handle_inline_answer(update, context, "cha")
+
+
+async def quiz_next_handler(update: Update, context):
+    """Advance a learning quiz only from its current attempt-bound feedback card."""
+    query = update.callback_query
+    parsed = _parse_next_question_payload(query.data or "")
+    if parsed is None:
+        await query.answer("Эта кнопка устарела.", show_alert=True)
+        return
+    token, question_index = parsed
+    user_id = query.from_user.id
+    lock = get_user_lock(user_id)
+    async with lock:
+        data = user_data.get(user_id)
+        if not data:
+            await query.answer("Тест уже завершён или недоступен.", show_alert=True)
+            return
+        try:
+            attempt_id = ensure_callback_scope(data)
+        except (TypeError, ValueError):
+            await query.answer("Состояние теста изменилось. Открой /status.", show_alert=True)
+            return
+        questions = data.get("questions", [])
+        if (
+            not callback_matches_session(token, attempt_id)
+            or data.get("awaiting_next_index") != question_index
+            or data.get("current_question") != question_index
+            or not isinstance(questions, list)
+            or question_index >= len(questions)
+            or query.message is None
+            or query.message.chat_id != data.get("quiz_chat_id")
+            or query.message.message_id != data.get("quiz_message_id")
+        ):
+            await query.answer("Эта кнопка уже неактуальна.", show_alert=True)
+            return
+
+        data["awaiting_next_index"] = None
+        await query.answer()
+        if data.get("is_challenge"):
+            await send_challenge_question(context.bot, user_id)
+        else:
+            await send_question(context.bot, user_id)
 
 
 async def _handle_question_timeout(
@@ -949,25 +1114,47 @@ async def _handle_question_timeout(
             except Exception as exc:
                 _log_quiz_failure("timeout analytics failed after durable answer", exc)
 
-        chat_id = data.get("quiz_chat_id")
-        message_id = data.get("quiz_message_id")
-        text = (
-            f"⏱ *Время вышло ({timeout_seconds} сек)*\n"
-            f"✅ Правильный ответ: *{outcome.correct_text}*"
+        questions = data.get("questions", [])
+        question = (
+            questions[outcome.question_index]
+            if isinstance(questions, list)
+            and 0 <= outcome.question_index < len(questions)
+            and isinstance(questions[outcome.question_index], dict)
+            else {}
         )
-        if chat_id and message_id:
+        competitive = bool(data.get("is_challenge"))
+        text = _answer_feedback_text(
+            question,
+            is_correct=False,
+            correct_text=outcome.correct_text,
+            timeout_seconds=timeout_seconds,
+            include_explanation=not competitive,
+        )
+        next_markup = None
+        wait_for_next = False
+        if not competitive and outcome.current_index < len(questions):
             try:
-                await bot.edit_message_text(
-                    chat_id=chat_id,
-                    message_id=message_id,
-                    text=text,
-                    parse_mode="Markdown",
-                )
-            except Exception:
-                pass
-        data["quiz_message_id"] = None
-        await asyncio.sleep(FEEDBACK_DELAY_WRONG)
+                payload = _next_question_payload(data, outcome.current_index)
+                next_markup = InlineKeyboardMarkup([[
+                    InlineKeyboardButton("➡️ Следующий вопрос", callback_data=payload)
+                ]])
+                data["awaiting_next_index"] = outcome.current_index
+                wait_for_next = True
+            except (TypeError, ValueError) as exc:
+                data["awaiting_next_index"] = None
+                _log_quiz_failure("next-question timeout callback could not be built", exc)
+        else:
+            data["awaiting_next_index"] = None
+
+        delivered = await _deliver_answer_feedback(bot, data, text, reply_markup=next_markup)
+        if wait_for_next and delivered:
+            return
+        data["awaiting_next_index"] = None
+        if competitive:
+            data["quiz_message_id"] = None
+            await asyncio.sleep(FEEDBACK_DELAY_WRONG)
         await _after_answer(bot, user_id, outcome)
+
 
 
 async def _resume_resolved(query, context, resolved) -> None:
