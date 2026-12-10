@@ -56,17 +56,18 @@ def test_next_question_callback_rejects_malformed_and_noncanonical_payloads():
     assert quiz._parse_next_question_payload("qn:AAAAAAAAAAAA:1:extra") is None
 
 
-def test_timeout_feedback_shows_the_correct_answer_and_scripture_context():
+def test_timeout_feedback_keeps_the_timed_flow_compact():
     text = quiz._answer_feedback_text(
         {"explanation": "Прочитай контекст стиха.", "verse": "1:7"},
         is_correct=False,
         correct_text="Испытание веры",
         timeout_seconds=10,
+        include_explanation=False,
     )
     assert "Время вышло (10 сек)" in text
     assert "Испытание веры" in text
-    assert "Прочитай контекст стиха." in text
-    assert "1:7" in text
+    assert "Прочитай контекст стиха." not in text
+    assert "1:7" not in text
 
 
 def test_production_registers_attempt_bound_continue_callback():
