@@ -108,7 +108,7 @@ from telegram_quiz_runtime_state import (
     get_user_lock,
     reset_bad_input,
 )
-from utils import safe_edit
+from utils import safe_edit, safe_truncate
 
 logger = logging.getLogger(__name__)
 
@@ -822,7 +822,7 @@ def _answer_feedback_text(
         verse = question.get("verse")
         if isinstance(verse, str) and verse.strip():
             text += "\n\n📖 *Место Писания:* " + escape_markdown(verse.strip(), version=1)
-    return text
+    return safe_truncate(text)
 
 
 def _next_question_payload(data: dict, question_index: int) -> str:
@@ -1032,7 +1032,7 @@ async def quiz_next_handler(update: Update, context):
     async with lock:
         data = user_data.get(user_id)
         if not data:
-            await query.answer("Тест уже завершён или недоступен.", show_alert=True)
+            await query.answer("Сессия не загружена. Открой /status, чтобы продолжить.", show_alert=True)
             return
         try:
             attempt_id = ensure_callback_scope(data)
@@ -1158,8 +1158,6 @@ async def _handle_question_timeout(
             data["quiz_message_id"] = None
             await asyncio.sleep(FEEDBACK_DELAY_WRONG)
         await _after_answer(bot, user_id, outcome)
-
-
 
 async def _resume_resolved(query, context, resolved) -> None:
     data = _hydrate_session(
