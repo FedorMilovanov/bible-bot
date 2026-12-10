@@ -33,6 +33,7 @@ def create_session_data(
         "quiz_chat_id": chat_id,
         "quiz_message_id": None,
         "processing_answer": False,
+        "awaiting_next_index": None,
         "timer_task": None,
         "countdown_task": None,
         "question_sent_at": None,
