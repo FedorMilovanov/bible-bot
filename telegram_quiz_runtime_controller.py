@@ -34,16 +34,16 @@ from database import (
     record_question_stat,
     touch_user_activity,
 )
+from legacy_callback_protocol import callback_matches_session, session_callback_token
 from legacy_live_answer import (
     LegacyLiveAnswerStale,
     LegacyLiveStateInvalid,
-    ensure_callback_scope,
     apply_live_answer_once,
     apply_live_timeout_once,
     build_live_answer_callback,
+    ensure_callback_scope,
 )
 from legacy_live_finalize import LegacyLiveFinalizationPending, finalize_live_persisted_attempt
-from legacy_callback_protocol import callback_matches_session, session_callback_token
 from legacy_live_question import (
     LegacyLiveQuestionStateInvalid,
     capture_live_question_target,
@@ -806,28 +806,32 @@ def _answer_feedback_text(
     safe_correct = escape_markdown(str(correct_text), version=1)
     if timeout_seconds is not None:
         text = (
-            f"⏱ *Время вышло ({int(timeout_seconds)} сек)*\\n\\n"
+            f"⏱ *Время вышло ({int(timeout_seconds)} сек)*\n\n"
             f"✅ Правильный ответ: *{safe_correct}*"
         )
     elif is_correct:
         suffix = f" 🔥×{streak}" if streak >= 2 else ""
-        text = f"✅ *Верно!*{suffix}\\n\\n_{safe_correct}_"
+        text = f"✅ *Верно!*{suffix}\n\n_{safe_correct}_"
     else:
-        text = f"❌ *Неверно*\\n\\n✅ Правильно: *{safe_correct}*"
+        text = f"❌ *Неверно*\n\n✅ Правильно: *{safe_correct}*"
 
     if include_explanation and isinstance(question, dict):
         explanation = question.get("explanation") or question.get("fun_fact")
         if isinstance(explanation, str) and explanation.strip():
-            text += "\\n\\n💡 *Почему?*\\n" + escape_markdown(explanation.strip(), version=1)
+            text += "\n\n💡 *Почему?*\n" + escape_markdown(explanation.strip(), version=1)
         verse = question.get("verse")
         if isinstance(verse, str) and verse.strip():
-            text += "\\n\\n📖 *Место Писания:* " + escape_markdown(verse.strip(), version=1)
+            text += "\n\n📖 *Место Писания:* " + escape_markdown(verse.strip(), version=1)
     return text
 
 
 def _next_question_payload(data: dict, question_index: int) -> str:
     """Bind the Continue button to the exact current logical quiz attempt."""
-    if isinstance(question_index, bool) or not isinstance(question_index, int) or question_index < 0:
+    if (
+        isinstance(question_index, bool)
+        or not isinstance(question_index, int)
+        or question_index < 0
+    ):
         raise ValueError("question_index must be a non-negative integer")
     payload = f"qn:{session_callback_token(ensure_callback_scope(data))}:{question_index}"
     if len(payload.encode("utf-8")) > 64:
