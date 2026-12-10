@@ -108,7 +108,8 @@ from telegram_quiz_runtime_state import (
     get_user_lock,
     reset_bad_input,
 )
-from utils import safe_edit, safe_truncate
+from utils import safe_edit
+from utils import safe_truncate
 
 logger = logging.getLogger(__name__)
 
