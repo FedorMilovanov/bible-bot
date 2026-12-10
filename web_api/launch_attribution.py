@@ -23,6 +23,7 @@ SOURCE_KEYS = frozenset(
         "site_ch5",
         "tg_pin",
         "tg_profile",
+        "tg_quiz",
         "tg_ch1",
         "tg_ch2",
         "tg_ch3",
@@ -105,7 +106,11 @@ def parse_launch_param(value: str | None) -> LaunchContext:
     match = COMPOSITE_PATTERN.fullmatch(raw)
     if match:
         source, destination = match.groups()
-        if source not in SOURCE_KEYS or not SAFE_TOKEN.fullmatch(destination):
+        if (
+            source not in SOURCE_KEYS
+            or not SAFE_TOKEN.fullmatch(destination)
+            or (source == "tg_quiz" and destination != "home")
+        ):
             return LaunchContext("invalid", None, None)
         return LaunchContext("v1", source, destination)
 
