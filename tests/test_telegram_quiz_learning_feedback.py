@@ -77,3 +77,10 @@ def test_production_registers_attempt_bound_continue_callback():
     )
     assert "quiz.quiz_next_handler" in production
     assert 'pattern=r"^qn:[A-Za-z0-9_-]{12}:\\d+$"' in production
+
+
+def test_only_untimed_learning_quizzes_pause_for_explanations():
+    assert quiz._uses_manual_learning_feedback({"is_challenge": False, "quiz_time_limit": None})
+    assert not quiz._uses_manual_learning_feedback({"is_challenge": False, "quiz_time_limit": 15})
+    assert not quiz._uses_manual_learning_feedback({"is_challenge": True, "challenge_time_limit": None})
+    assert not quiz._uses_manual_learning_feedback({"is_challenge": True, "challenge_time_limit": 10})
