@@ -157,3 +157,21 @@ through a post-review runtime overlay.
 ## Exact-head release evidence policy
 
 The tracked release content is complete: both semantic readbacks are closed, both post-green findings are repaired, all 32 prototypes are reconciled, and the frozen product-bank blob is pinned. Exact final PR SHA and CI/Security/CodeQL run evidence intentionally live in PR #29 metadata and GitHub checks rather than in this tracked document: embedding the document's own final SHA would itself create a new commit and invalidate that SHA. Agent 5 should therefore verify the exact PR head recorded in PR #29 and require CI, Security Audit and CodeQL to be green on that same head before integration. The PR remains Draft, and `main` remains untouched until that downstream integration decision.
+
+## Wave 3o product candidate (2026-12-08)
+
+Research merge `b9107a756f76c355f56f4af9d434a9517114d8ff` contains
+authority `7045a31cb0eb420b89757536edd3653a865e2335`, release digest
+`5b782b6139f13fc0a0d23ea57ded56dc1a310d9b497ae471cdb7d01c3a941d14`.
+The historical Agent-3 raw bank is unchanged. The six changed cards
+(054/063/065/080/111/112) use the explicit `authoring_wave3o.py` delta,
+five new source identities and exact claim edges. All other claim digests
+and all answer positions remain unchanged. The existing release audit
+JSON records the exact candidate digests and the 759-card projected audit
+(0 blocker, 0 major, 0 minor, 47 info). These are authoring/technical
+results, not independent review evidence. The two existing independent
+review boundaries remain fail-closed for these six cards until their
+actual exact-content receipts are provided. No ranking admission.
+
+The earlier sections and materialized prototype audit preserve historical
+review evidence; they do not automatically certify new Wave 3o content.

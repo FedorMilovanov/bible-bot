@@ -32,8 +32,8 @@ def test_release_audit_v2_pins_exact_immutable_research_authority():
     assert AUDIT["schema_version"] == 2
     assert RESEARCH_HANDOFF_SCHEMA_VERSION == 2
     assert RESEARCH_REPOSITORY == "FedorMilovanov/Research"
-    assert RESEARCH_AUTHORITY_SHA == "0142430af8ba80f28e0fd9cde669d32611a1d2af"
-    assert RESEARCH_AUTHORITY_DIGEST_SHA256 == "1f444991ecc2f180abdbe0f459148ba8dbf0a5045b1d8888e462683c78366c7d"
+    assert RESEARCH_AUTHORITY_SHA == "7045a31cb0eb420b89757536edd3653a865e2335"
+    assert RESEARCH_AUTHORITY_DIGEST_SHA256 == "5b782b6139f13fc0a0d23ea57ded56dc1a310d9b497ae471cdb7d01c3a941d14"
     assert AUDIT["lineage"]["research_repository"] == RESEARCH_REPOSITORY
     assert AUDIT["lineage"]["research_authority_sha"] == RESEARCH_AUTHORITY_SHA
     assert AUDIT["lineage"]["research_authority_digest_sha256"] == RESEARCH_AUTHORITY_DIGEST_SHA256

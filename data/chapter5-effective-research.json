@@ -110,5 +110,19 @@
     "wave3nEffectiveClosuresControlProduction": true,
     "prototypeIsNeverPublicationAuthority": true,
     "rankingAuthorityCreated": false
+  },
+  "currentImmutableRelease": {
+    "researchReleaseRepositorySha": "b9107a756f76c355f56f4af9d434a9517114d8ff",
+    "researchAuthoritySha": "7045a31cb0eb420b89757536edd3653a865e2335",
+    "researchAuthorityDigestSha256": "5b782b6139f13fc0a0d23ea57ded56dc1a310d9b497ae471cdb7d01c3a941d14",
+    "decodedBundleSha256": "278259793e4968029fdccb2ce9e85b7da5975c401ce628fed9a8e444482d0c13",
+    "affectedCandidateIds": [
+      "w3q_054",
+      "w3q_063",
+      "w3q_065",
+      "w3q_080",
+      "w3q_111",
+      "w3q_112"
+    ]
   }
 }

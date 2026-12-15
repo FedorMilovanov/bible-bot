@@ -132,3 +132,12 @@ The machine record is `data/chapter4-localization-pass-v3.json` (52/52 records, 
 After the second-pass commits, the final branch head must independently pass CI, Security Audit, CodeQL and Chapter 4 Research Handoff v2. Those exact-head run IDs belong in PR #30 rather than being inferred from the first-green parent.
 
 PR #30 remains **Draft**. This workstream does not merge `main`; Agent 5 owns final integration/merge. `GREEN_VALIDATOR != PUBLICATION_OR_RANKING_AUTHORITY` remains in force.
+
+## Wave 3o authority repin (2026-12-08)
+
+The candidate points to Research merge
+`b9107a756f76c355f56f4af9d434a9517114d8ff` and authority
+`7045a31cb0eb420b89757536edd3653a865e2335`.
+All 72 Chapter-4 claim digests, source lists, edge identities and
+prototype dispositions remain unchanged. No Chapter-4 authoring or
+ranking change. Earlier sections retain their original release evidence.

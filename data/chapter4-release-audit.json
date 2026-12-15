@@ -4,8 +4,8 @@
   "lineage": {
     "bible_bot_base_sha": "e4dea87d7348ee940bc628f7f8d53379e05a5a3a",
     "research_repository": "FedorMilovanov/Research",
-    "research_authority_sha": "0142430af8ba80f28e0fd9cde669d32611a1d2af",
-    "research_authority_digest_sha256": "1f444991ecc2f180abdbe0f459148ba8dbf0a5045b1d8888e462683c78366c7d",
+    "research_authority_sha": "7045a31cb0eb420b89757536edd3653a865e2335",
+    "research_authority_digest_sha256": "5b782b6139f13fc0a0d23ea57ded56dc1a310d9b497ae471cdb7d01c3a941d14",
     "research_handoff_schema_version": 2
   },
   "counts": {

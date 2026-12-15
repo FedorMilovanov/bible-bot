@@ -28,7 +28,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: FedorMilovanov/Research
-          ref: 8d6e5bc3f303d0a6a2d1a15969e042907f3387db
+          ref: b9107a756f76c355f56f4af9d434a9517114d8ff
           path: .release-research
           fetch-depth: 1
           persist-credentials: false
